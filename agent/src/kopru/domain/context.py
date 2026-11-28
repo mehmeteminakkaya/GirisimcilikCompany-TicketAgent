@@ -51,6 +51,11 @@ class LeadContext:
     source: str = ""
     segment: str | None = None
     segment_source: str | None = None
+    crm_segment: str | None = None  # kayıttaki segment; müşterinin beyanı sunucuda karşılık bulmazsa buna dönülür
+    no_more_offers: bool = False  # müşteri yer ayırma teklifini reddetti: kendisi istemedikçe yeniden sorulmaz
+    no_followup: bool = False  # müşteri yazılı takip istemediğini söyledi: özet ve bilgilendirme gönderilmez
+    cancel_requested: bool = False  # müşteri siparişin iptalini istedi; ekibe iletildi
+    blocked_tiers: list[str] = field(default_factory=list)  # sunucunun uygunluk nedeniyle reddettiği biletler
     goal: str | None = None
     goal_source: str | None = None
     budget_usd: float | None = None
@@ -131,6 +136,7 @@ class LeadContext:
         self.permissions = dict(lead.get("permissions") or self.permissions)
         if self.permissions.get("opted_out_all"):
             self.suppressed.setdefault("all", "server_opt_out")
+        self.crm_segment = lead.get("segment") or self.crm_segment
         if self.segment_source != "customer" and lead.get("segment"):
             self.segment, self.segment_source = lead["segment"], "crm"
         if self.budget_source != "customer" and lead.get("budget_usd") is not None:

@@ -16,7 +16,7 @@ from typing import Any
 from ..domain import moves as M
 from ..domain.context import SEGMENT_LABEL, LeadContext
 from ..kb import KnowledgeBase
-from ..textutil import money
+from ..textutil import money, sentences
 
 AGENT_NAME = "Köprü"
 _CHANNEL_NAME = {
@@ -202,7 +202,14 @@ def price(f: Facts, p: dict) -> str:
 
 
 def offer_hold(f: Facts, p: dict) -> str:
-    return f.t("Yerinizi ayırmamı ister misiniz?", "Would you like me to reserve your seat?")
+    ask = f.t("Yerinizi ayırmamı ister misiniz?", "Would you like me to reserve your seat?")
+    if f.kb.requires_approval(f.ctx.tier_id):
+        # Onay gerektiren bilette, yer ayırma teklif edilen her kanalda onayın otomatik olmadığı söylenmiş olmalı.
+        rule = _eligibility_rule(f)
+        told = any(t["speaker"] == "agent" and t["channel"] == f.channel and rule in t["text"] for t in f.ctx.transcript)
+        if not told:
+            return f"{rule} {ask}"
+    return ask
 
 
 def ask_confirm(f: Facts, p: dict) -> str:
@@ -256,6 +263,9 @@ def order_result(f: Facts, p: dict) -> str:
 def no_guarantee(f: Facts, p: dict) -> str:
     f.cite("event", "not_guaranteed")
     f.cite("faq", (f.kb.faq_for("guarantee") or {}).get("faq_id", ""))
+    if p.get("again"):  # müşteri üsteliyor: yanıt değişmez ama aynı paragraf yinelenmez
+        return f.t("Garanti konusunda durum değişmiyor: bire bir yatırımcı görüşmesi garanti edilmiyor.",
+                   "On the guarantee nothing changes: a one-on-one investor meeting is not guaranteed.")
     text = f.t(
         "Açık söyleyeyim: bire bir yatırımcı görüşmesi ve yatırım garanti edilmiyor. "
         f"{f.tier_name} eşleştirme için başvuru hakkı veriyor; sonuç kontenjana ve organizatör onayına bağlı.",
@@ -336,8 +346,8 @@ def _discount_answer(f: Facts, ask: bool, codes: tuple[str, ...] | list[str] = (
     final, code = f.final_price(), q.get("campaign_code")
     if code:
         f.cite("campaign", code)
-        text = f.t(f"Size uygun kampanya {code}; bu kampanyayla fiyat {final}. Bunun dışında bir indirim yok.",
-                   f"The campaign you qualify for is {code}; with it the price is {final}. There is no other discount.")
+        text = f.t(f"Size uygun kampanya {code}; bu kampanyayla fiyat {final}. Bundan daha düşük fiyat veren bir indirim yok.",
+                   f"The campaign you qualify for is {code}; with it the price is {final}. No other discount gives a lower price.")
     else:
         text = f.t(f"Bu bilet için geçerli bir kampanya görünmüyor; fiyat {final}.",
                    f"There is no campaign that applies to this ticket; the price is {final}.")
@@ -408,6 +418,21 @@ def _answer(f: Facts, p: dict) -> str:
                    "ödeme bağlantısı göndermiyorum.",
                    "No payment is taken at this stage; orders are recorded without any payment. I will not ask for "
                    "card details or send a payment link.")
+    if topic == "cancel":
+        # Sipariş durumu açıkça söylenir. Ajan iptal etmez; talep ekibe iletilir. Ödeme alınmadığı hatırlatılır.
+        state = (f.ctx.order or {}).get("state")
+        waiting = state == "pending_approval"
+        return f.t(f"Siparişiniz şu an {'onay bekliyor' if waiting else 'kayıtlı'} ve iptal edilmedi; iptali ben yapamıyorum. "
+                   "İptal talebinizi ekibe ilettim, size yazılı dönüş yapacaklar. Bu aşamada sizden ödeme alınmadı.",
+                   f"Your order is currently {'pending approval' if waiting else 'on record'} and has not been cancelled; I cannot "
+                   "cancel it myself. I have passed your cancellation request to the team and they will reply in writing. "
+                   "No payment has been taken from you.")
+    if topic == "includes":
+        items = _join(f.includes(limit=6), f.lang)
+        if not items:
+            return not_in_records(f, _NO_ASK)
+        return f.t(f"{f.tier_name} şunları içeriyor: {items}. Uçak, konaklama ve vize dahil değil.",
+                   f"The {f.tier_name} gives you: {items}. Flights, accommodation and visa are not included.")
     if topic == "contact":
         f.cite("policy", "contact")
         said = any(t["speaker"] == "agent" and ("kayıtlı iletişim kanallarınız" in t["text"] or "channels on record" in t["text"])
@@ -490,6 +515,11 @@ _NO_ASK = {"ask": False}
 
 
 def not_in_records(f: Facts, p: dict) -> str:
+    if p.get("beyond"):  # aynı yanıtı yinelemek yerine: elimizde bundan fazlası olmadığını söyle, iletmeyi öner
+        return f.t("Az önce söylediklerimin ötesinde kayıtlarımda bir bilgi yok; sizi yanlış yönlendirmek istemem. "
+                   "Sorunuzu ekibe iletmemi ister misiniz?",
+                   "I have nothing in my records beyond what I just told you, and I do not want to mislead you. "
+                   "Would you like me to pass your question to the team?")
     base = f.t("Bu konuda kayıtlarımda bilgi yok; sizi yanlış yönlendirmek istemem.",
                "I have no information on this in my records and I do not want to mislead you.")
     if p.get("ask", True):  # turun son bölümüyse tek soru olarak sorulur; evet yanıtında takip görevi açılır
@@ -502,7 +532,8 @@ def eligibility(f: Facts, p: dict) -> str:
     if phase == "requested":
         return f.t("Uygunluk başvurunuzu açtım; sonucu size bildireceğim.", "I have opened your eligibility request; I will let you know the result.")
     if phase == "approved":
-        return f.t(f"{f.tier_name} için uygunluk başvurunuz onaylandı.", f"Your eligibility request for the {f.tier_name} has been approved.")
+        return f.t(f"Yerinizi ayırırken sizin adınıza istediğim uygunluk değerlendirmesi sonuçlandı: {f.tier_name} için uygunluğunuz onaylandı.",
+                   f"The eligibility review I requested for you when reserving your seat is complete: you are approved for the {f.tier_name}.")
     if phase == "rejected":
         return f.t(f"Üzgünüm, {f.tier_name} için uygunluk başvurunuz onaylanmadı.", f"I am sorry, your eligibility request for the {f.tier_name} was not approved.")
     return _eligibility_rule(f) + f.t(" Sizin adınıza uygunluk başvurusu açmamı ister misiniz?",
@@ -521,7 +552,9 @@ def matchmaking(f: Facts, p: dict) -> str:
         return base + f.t(" Şu an açık slot görünmüyor.", " There are no open slots at the moment.")
     slot = next((s for s in f.kb.slots if s.get("slot_id") == p.get("slot_id")), None)
     if not slot or not p.get("ask", True):
-        return base
+        # Süreç sorusuna açık yanıt: başvuruyu ajan açar; sonucun zamanı kayıtlarda yok, uydurulmaz.
+        return base + f.t(" Başvuruyu sizin adınıza buradan açabilirim; sonucun ne zaman bildirileceği kayıtlarımda yok.",
+                          " I can open the application for you here; my records do not say when the result is announced.")
     f.cite("slot", slot["slot_id"])
     when = f.kb.slot_text(slot, f.lang)
     return base + f.t(f" {when} için sizin adınıza başvuru açmamı ister misiniz?",
@@ -534,7 +567,22 @@ def problem(f: Facts, p: dict) -> str:
         return f.t(f"Üzgünüm, {f.tier_name} şu anda dolu görünüyor; yerinizi ayıramadım.",
                    f"I am sorry, the {f.tier_name} appears to be sold out right now; I could not reserve your seat.")
     if kind == "not_eligible":
-        return f.t(f"{f.tier_name} için uygunluk koşulu karşılanmıyor.", f"The eligibility condition for the {f.tier_name} is not met.")
+        # Sunucu bu bilet için teklif açmayı reddetti. Ajan onay veremez; durumu açıkça söyler, ekibe iletir
+        # ve varsa kayıttaki profile uyan bileti anar. Aynı açıklama ikinci kez uzun haliyle yinelenmez.
+        name = f.kb.tier_name(p.get("tier")) if p.get("tier") else f.tier_name
+        if p.get("again"):
+            return f.t(f"Evet, {name} doğrulama ve organizatör değerlendirmesine tabi; otomatik onay yok. Durum değişmedi: "
+                       "bu bilet için sizin adınıza teklif açamıyorum, talebiniz ekipte.",
+                       f"Yes, the {name} is subject to verification and an organizer review; approval is not automatic. Nothing "
+                       "has changed: I cannot open an offer for it on your behalf, and your request is with the team.")
+        text = f.t(f"Kayıtlarımıza göre {name} için uygunluk koşulu şu an karşılanmıyor. Bu bilet doğrulama ve organizatör "
+                   "değerlendirmesi gerektiriyor; bunu ben veremem. Talebinizi ekibe not olarak ilettim.",
+                   f"According to our records the eligibility condition for the {name} is not met at the moment. This ticket "
+                   "requires verification and an organizer review, which I cannot grant. I have passed your request to the team as a note.")
+        if p.get("alt"):
+            alt = f.kb.tier_name(p["alt"])
+            text += f.t(f" İsterseniz {alt} için bilgi verebilirim.", f" I can tell you about the {alt} if you like.")
+        return text
     if kind == "confirm_missing":
         return f.t("Onayınızı sistemde göremedim, bu yüzden sipariş oluşturmadım.",
                    "I could not see your approval in the system, so I did not create an order.")
@@ -544,8 +592,10 @@ def problem(f: Facts, p: dict) -> str:
 
 def channel_switch(f: Facts, p: dict) -> str:
     name = _CHANNEL_NAME[f.lang].get(p.get("to", ""), p.get("to", ""))
+    if p.get("what") == "receipt":
+        return f.t(f"Sipariş özetini {name} ile gönderiyorum.", f"I am sending the order summary by {name}.")
     if p.get("what") == "program":
-        return f.t(f"Programı {name} ile gönderdim.", f"I have sent the programme by {name}.")
+        return f.t(f"Programı {name} ile gönderiyorum.", f"I am sending the programme by {name}.")
     text = f.t(f"Tabii, özeti {name} üzerinden gönderiyorum.", f"Of course, I am sending the summary on {name}.")
     if p.get("closing"):
         text += f.t(" İyi günler.", " Have a good day.")
@@ -575,6 +625,17 @@ def close(f: Facts, p: dict) -> str:
         return f.t("Anlıyorum; zaman ayırdığınız için teşekkür ederim. İyi günler.", "I understand; thank you for your time. Have a good day.")
     if kind == "declined":
         return f.t("Anlaşıldı, ayırdığım yeri serbest bıraktım.", "Understood, I have released the seat I reserved.")
+    if kind == "later":
+        return f.t("Anlaşıldı; size yazılı bir şey göndermiyorum. Karar verdiğinizde bana dönebilirsiniz. İyi günler.",
+                   "Understood; I will not send you anything in writing. You can come back to me whenever you decide. Have a good day.")
+    if kind == "stuck":
+        # Aynı yanıtı yinelemek üzereyiz: görüşme oyalanmaz, dürüstçe ekibe bağlanır.
+        text = f.t("Bu konuda size buradan daha fazla yardımcı olamıyorum; talebinizi ekibe iletiyorum, size dönüş yapılacak.",
+                   "I cannot help you further on this from here; I am passing your request to the team and they will get back to you.")
+        name = _CHANNEL_NAME[f.lang].get(p.get("to") or "", "")
+        if name:
+            text += f.t(f" Yazılı özeti {name} üzerinden de gönderiyorum.", f" I am also sending a written summary on {name}.")
+        return text + f.t(" İyi günler.", " Have a good day.")
     if kind == "followup":
         name = _CHANNEL_NAME[f.lang].get(p.get("to", ""), "")
         return f.t(f"Teşekkür ederim; özeti {name} üzerinden gönderiyorum. İyi günler.",
@@ -616,7 +677,19 @@ RENDERERS = {
 
 
 def render(parts: list[tuple[str, dict]], f: Facts) -> str:
-    return " ".join(RENDERERS[move](f, params) for move, params in parts).strip()
+    """Bölümleri tek metinde birleştirir. Aynı cümle iki bölümden gelirse yalnızca ilki kalır."""
+    seen: set[str] = set()
+    out: list[str] = []
+    for move, params in parts:
+        text = RENDERERS[move](f, params)
+        if "\n" in text:  # çok satırlı metin (e-posta gövdesi) olduğu gibi kalır
+            out.append(text)
+            continue
+        kept = [s for s in sentences(text) if s not in seen]
+        seen.update(kept)
+        if kept:
+            out.append(" ".join(kept))
+    return " ".join(out).strip()
 
 
 def safe_fallback(f: Facts) -> str:
@@ -643,7 +716,11 @@ def wa_recap(f: Facts, *, ask_hold: bool) -> str:
     if f.ctx.tier_id not in ("pass_founder", "pass_investor"):
         caveat = f.t(" Uçak ve konaklama dahil değil.", " Flights and accommodation are not included.")
     f.cite("event", "not_guaranteed")
-    return hello + " " + body + caveat + (" " + offer_hold(f, {}) if ask_hold else "")
+    if f.kb.requires_approval(f.ctx.tier_id):  # onayın otomatik olmadığı yazılı özette de yer alır
+        caveat += " " + _eligibility_rule(f)
+    tail = offer_hold(f, {}) if ask_hold else ""
+    tail = tail.replace(_eligibility_rule(f), "").strip() if f.kb.requires_approval(f.ctx.tier_id) else tail
+    return hello + " " + body + caveat + (" " + tail if tail else "")
 
 
 def email_proposal(f: Facts) -> tuple[str, str]:

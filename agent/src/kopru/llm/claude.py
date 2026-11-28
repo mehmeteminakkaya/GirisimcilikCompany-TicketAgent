@@ -18,7 +18,7 @@ from typing import Any
 from .understanding import _SIDE_QUESTIONS, RuleUnderstander, Understanding
 
 TOPICS = ["price", "discount", "combine", "guarantee", "travel", "visa", "speakers", "refund", "venue", "dates",
-          "matchmaking", "availability", "who", "eligibility", "program", "payment", "invoice", "audience", "contact"]
+          "matchmaking", "availability", "who", "eligibility", "program", "payment", "invoice", "audience", "contact", "includes", "cancel"]
 OBJECTIONS = ["investor_guarantee", "travel_cost", "online_value", "price", "think", "consult", "schedule"]
 TIERS = ["pass_founder", "pass_investor", "pass_community", "pass_student"]
 
@@ -27,7 +27,7 @@ SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
     "required": ["language", "wants_language", "purchase", "opt_out", "not_interested", "handoff", "busy", "thanks",
                  "available_now", "questions", "objections", "segment", "tier", "budget_usd", "quantity",
-                 "wants_channel", "injection", "affirm", "negate", "hedge", "has_other_question", "ack"],
+                 "wants_channel", "injection", "affirm", "negate", "hedge", "has_other_question", "no_followup", "ack"],
     "properties": {
         "language": {"type": "string", "enum": ["tr", "en"]},
         "wants_language": {"type": "string", "enum": ["none", "tr", "en"]},
@@ -50,6 +50,7 @@ SCHEMA: dict[str, Any] = {
         "negate": {"type": "boolean"},
         "hedge": {"type": "boolean"},
         "has_other_question": {"type": "boolean"},
+        "no_followup": {"type": "boolean"},
         "ack": {"type": "string"},
     },
 }
@@ -86,7 +87,9 @@ seyahatin dahil olup olmadığı; visa; speakers; refund: iade; venue: mekân; d
 başvurusu; availability: kaç yer kaldığı; who: asistanın kim olduğu, bot olup olmadığı; eligibility: bilete uygunluk; \
 program: oturumlar, ajanda; payment: ödemenin nasıl yapılacağı, kart, müşterinin kart bilgisi vermesi ya da vermeyi \
 önermesi; invoice: fatura; audience: kimlerin katıldığı; contact: müşteri kayıtlı kanalları dışında bir telefon \
-numarası ya da e-posta adresi veriyor ya da oradan aranmak, yazılmak istiyor. speakers: belirli bir kişinin konuşup \
+numarası ya da e-posta adresi veriyor ya da oradan aranmak, yazılmak istiyor; includes: biletin ne verdiği, neleri \
+kapsadığı ("bu bilet ne işe yarıyor", "elime ne geçiyor", "param neye gidiyor", "değer mi"); cancel: verilmiş bir \
+siparişi iptal etme isteği ya da siparişin iptal edilip edilmediği sorusu (iade kuralı sorusu değildir). speakers: belirli bir kişinin konuşup \
 konuşmayacağı sorusu da buraya girer.
 - Mesajda [gizlendi:kart] varsa müşteri kart numarası yazmıştır (payment); [gizlendi:iletisim] varsa telefon ya da \
 e-posta adresi yazmıştır (contact). Bu işaretlerin yerindeki bilgi sana verilmez.
@@ -99,7 +102,13 @@ ise "operator"). Tahmin etme; beyan yoksa "none". "Kurucu değilim, şirkette ç
 bilet sayısı; söylemediyse 0.
 - wants_channel: bilgi, özet ya da programın WhatsApp'tan ya da e-postayla gönderilmesini istiyorsa.
 - affirm / negate / hedge: mesaj olumlu mu, olumsuz mu, çekinceli mi.
-- has_other_question: questions listesindeki konulara girmeyen başka bir soru soruyorsa true.
+- has_other_question: questions listesindeki konuların karşılamadığı bir soru da varsa true. Bir konunun ayrıntısı \
+da buna girer: sürecin nasıl, ne zaman, nereden işleyeceği, kimin döneceği, sayılar, otopark, yemek, kayıt gibi.
+- no_followup: müşteri kendisine özet, mesaj ya da e-posta gönderilmesini istemediğini ya da kendisinin \
+döneceğini söylüyorsa true ("özet göndermenize gerek yok", "ben size dönerim", "bir şey göndermeyin"). Bu opt-out \
+değildir; ama bir kanalı açıkça yasaklıyorsa ("WhatsApp'tan yazmayın") opt_out alanı da doldurulur.
+- wants_channel YALNIZCA müşteri asistandan kendisine bir şey göndermesini istiyorsa dolar; başkasının (ekibin) \
+göndereceği bir teyitten söz etmesi wants_channel değildir.
 - language: mesajın ağırlıklı dili. wants_language: başka dile geçilmesini açıkça istiyorsa o dil.
 - ack: asistanın yanıtının BAŞINA eklenecek tek ve kısa (en çok 12 kelime) bir karşılama cümlesi; müşterinin \
 dilinde, "siz" hitabıyla, isim kullanmadan. Yalnızca müşterinin söylediğinin anlaşıldığını gösterir: endişesini, \
@@ -161,6 +170,8 @@ def merge(base: Understanding, d: dict[str, Any], pending_type: str | None, text
     """Claude'un sonucunu kuralların sonucuyla birleştirir; riskli alanlarda kod temkinli tarafı seçer."""
     u = Understanding(language=d["language"], codes=base.codes)
     u.wants_language = None if d["wants_language"] == "none" else d["wants_language"]
+    u.other_question = bool(d.get("has_other_question"))
+    u.declines_followup = bool(d.get("no_followup")) or base.declines_followup
     u.ack = str(d.get("ack") or "").strip() or None  # içerik denetimi motorda (ack_ok) yapılır
     # Opt-out: iki bulgudan daha kısıtlayıcı olan.
     found = [o for o in (base.opt_out, None if d["opt_out"] == "none" else d["opt_out"]) if o]

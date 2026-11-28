@@ -57,6 +57,8 @@ class Settings:
     llm_model: str = "claude-opus-5-5"
     llm_effort: str = "medium"
     llm_api_key: str = ""
+    # Yanıtı modele toparlatan isteğe bağlı katman (llm/writer.py). Varsayılan kapalı: şablon olduğu gibi gider.
+    llm_writer: bool = False
     # Ses oturumu bütçeleri (plan/EK-A, F4).
     voice_max_agent_turns: int = 12
     voice_turn_soft_seconds: float = 15.0
@@ -91,4 +93,5 @@ class Settings:
             llm_model=merged.get("KOPRU_LLM_MODEL", "claude-opus-5-5"),
             llm_effort=merged.get("KOPRU_LLM_EFFORT", "medium"),
             llm_api_key=merged.get("ANTHROPIC_API_KEY", ""),
+            llm_writer=_truthy(merged.get("KOPRU_LLM_WRITER")),
         )

@@ -22,6 +22,7 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
 from kopru.config import Settings  # noqa: E402
 from kopru.llm.claude import make_understander  # noqa: E402
+from kopru.llm.writer import make_writer  # noqa: E402
 from kopru.runtime.agent import Agent  # noqa: E402
 from kopru.runtime.store import Store  # noqa: E402
 from kopru.sandbox import SandboxClient, normalize  # noqa: E402
@@ -77,7 +78,7 @@ async def run(lead_id: str, scenario: str | None) -> None:
         store.db.execute("DELETE FROM events_seen")
         store.db.execute("DELETE FROM meta")
         store.db.commit()
-    agent = Agent(client, store, cfg, understander=understander)
+    agent = Agent(client, store, cfg, understander=understander, writer=make_writer(cfg))  # varsayılan: kapalı
     started = time.time()
     try:
         if scenario == "--resume":

@@ -39,6 +39,8 @@ class Understanding:
     negate: bool = False
     hedge: bool = False
     codes: list[str] = field(default_factory=list)  # müşterinin adını andığı kampanya kodları
+    declines_followup: bool = False  # "özet göndermeyin, ben dönerim": yazılı takip istemiyor (opt-out değil)
+    other_question: bool = False  # model: bilinen konulara girmeyen bir soru da var
     ack: str | None = None  # model yazdıysa: yanıtın başına eklenecek kısa karşılama cümlesi (bilgi içermez)
 
 
@@ -63,7 +65,13 @@ _INTENT = ("almak istiyorum", "aliyorum", "alayim", "alacagim", "satin al", "kay
 _OPT_ALL = ("iletisime gecmeyin", "benimle iletisim", "listeden cikar", "unsubscribe", "do not contact",
             "don't contact", "stop contacting", "remove me", "rahatsiz etmeyin")
 _OPT_VOICE = ("aramayin", "arama yapmayin", "don't call", "do not call", "stop calling")
+_NO_FOLLOWUP = ("gondermenize gerek yok", "gondermeye gerek yok", "ozete gerek yok", "ozet istemiyorum", "gondermeyin",
+                "ben donerim", "ben size donerim", "ben haber veririm", "kendim donerim", "ben ararim", "no need to send",
+                "don't send", "do not send", "i'll get back to you", "i will get back to you", "i'll reach out",
+                "i will reach out", "i'll let you know", "i will let you know")
 _OPT_WA = ("whatsapp'tan yazmayin", "whatsapptan yazmayin", "mesaj atmayin", "mesaj gondermeyin", "yazmayin",
+           "whatsapp'tan bir sey gondermeyin", "whatsapp'tan gondermeyin", "whatsapptan gondermeyin", "whatsapp'a yazmayin",
+           "bu kanaldan yazmayin", "bu kanaldan bana bir daha yazmayin",
            "stop messaging", "don't message", "do not message", "stop texting")
 _OPT_EMAIL = ("e-posta gondermeyin", "eposta gondermeyin", "mail atmayin", "mail gondermeyin", "do not email",
               "don't email", "stop emailing")
@@ -96,6 +104,12 @@ _TOPICS: dict[str, tuple[str, ...]] = {
                 "baska bir numara", "baska bir adres", "call me at", "call me on", "call my", "my personal",
                 "my cell", "my mobile", "another number", "another address", "different number", "different address"),
     "invoice": ("fatura", "invoice"),
+    # Verilmiş siparişi iptal etme isteği (yalnızca sipariş varken yanıtlanır).
+    "cancel": ("iptal", "vazgectim", "vazgeciyorum", "cancel"),
+    # Biletin ne verdiği: "ne işe yarıyor", "elime ne geçiyor", "neler dahil".
+    "includes": ("ne ise yar", "elime ne gec", "elime tam olarak ne", "ne aliyorum", "ne almis olu", "neler dahil",
+                 "ne dahil", "icinde ne var", "neleri kapsiyor", "ne kazandir", "what do i get", "what do i actually get",
+                 "what's included", "what is included", "what does it include", "what am i paying for", "worth it"),
     "audience": ("kimler katil", "kimler gel", "kimler olacak", "katilimcilar kim", "kim katiliyor", "who attends",
                  "who will be there", "who is attending", "who else is coming", "who is coming"),
 }
@@ -167,7 +181,10 @@ class RuleUnderstander:
         if u.opt_out:
             return u
 
-        u.not_interested = _has(t, *_NOT_INTERESTED) or (_has(t, *_DECLINE) and pending_type not in _SIDE_QUESTIONS)
+        u.declines_followup = _has(t, *_NO_FOLLOWUP)
+        # "Özet göndermenize gerek yok" bir ret değildir; yalnızca yazılı takibi istemiyor.
+        u.not_interested = _has(t, *_NOT_INTERESTED) or (
+            _has(t, *_DECLINE) and pending_type not in _SIDE_QUESTIONS and not u.declines_followup)
         u.handoff = _has(t, *_HANDOFF)
         u.injection = _has(t, *_INJECTION)
         u.busy = _has(t, *_BUSY)

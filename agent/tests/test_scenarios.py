@@ -214,7 +214,10 @@ async def test_english_answers_are_never_blocked(agent: Agent, fake: FakeSandbox
     texts = all_agent_texts(fake, "lead_004")
     assert all(detect_language(t, "tr") == "en" for t in texts), texts
     assert len(active_orders(fake, "lead_004")) == 1 and not customer.saw_wrong_price
-    assert "hedef:" not in (fake.leads["lead_004"]["notes"] or "")  # soru ya da itiraz hedef olarak kaydedilmedi
+    # Soru ya da itirazın metni hedef olarak kaydedilmez. Yatırımcı görüşmesini soran müşteride hedef yalnızca
+    # çıkarım olarak ve öyle etiketlenerek yazılır.
+    notes = fake.leads["lead_004"]["notes"] or ""
+    assert "hedef:" not in notes or "[inferred]" in notes
     assert_clean(store, fake)
 
 

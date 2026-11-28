@@ -22,6 +22,7 @@ from ..guard.verifier import _ACK_OPENERS, LIMITS, ack_ok
 from ..kb import KnowledgeBase
 from ..llm import templates as T
 from ..llm.understanding import RuleUnderstander, Understanding
+from ..llm.writer import accept as accept_rewrite
 from ..textutil import fold, redact
 from .store import Store
 
@@ -30,9 +31,15 @@ _TIME_HINT = re.compile(r"yarin|bugun|aksam|sabah|ogle|hafta|pazartesi|sali|cars
 _ASKING = {M.PROBE: "discovery", M.OFFER_HOLD: "offer_hold", M.ASK_CONFIRM: "order_confirm",
            M.NO_GUARANTEE: "check", M.OBJECTION: "check", M.NOT_IN_RECORDS: "pass_question"}
 # Yanıtı kayıtlardan verilen konular (sıra, aynı turda birden fazla soru varsa önceliği belirler).
-_ANSWER_TOPICS = ("payment", "contact", "invoice", "visa", "refund", "speakers", "venue", "dates", "eligibility", "availability",
+_ANSWER_TOPICS = ("includes", "payment", "contact", "invoice", "visa", "refund", "speakers", "venue", "dates", "eligibility", "availability",
                   "program", "audience", "who")
 _PROBLEM_KINDS = ("sold_out", "not_eligible", "confirm_missing")
+_NO_MORE_OFFERS = ("bir daha sormayin", "tekrar sormayin", "sormayin artik", "teklif etmeyin", "israr etmeyin",
+                   "don't ask me", "do not ask me", "stop asking", "don't ask again", "stop offering", "stop pushing")
+
+
+def _has_any(text: str, needles: tuple[str, ...]) -> bool:
+    return any(n in text for n in needles)
 # Karşılama cümlesinin eklenebildiği turlar: müşterinin sorusuna, itirazına ya da beyanına verilen yanıtlar.
 # Onay sorusu, sipariş sonucu, sorun bildirimi, kapanış ve devir gibi turlar şablondaki haliyle kalır.
 _ACK_MOVES = frozenset({M.ANSWER, M.OBJECTION, M.NO_GUARANTEE, M.NOT_IN_RECORDS, M.RECOMMEND, M.PRICE, M.BUDGET,
@@ -61,10 +68,13 @@ class Engine:
         store: Store,
         settings: Settings,
         understander: Any | None = None,
+        writer: Any | None = None,
     ) -> None:
         self._kb, self.commerce, self.store, self.settings = kb, commerce, store, settings
         self.understander = understander or RuleUnderstander()
+        self.writer = writer  # isteğe bağlı yazım katmanı (llm/writer.py); None ise şablon olduğu gibi gider
         self._acks: dict[tuple[str, str], str] = {}
+        self._cores: dict[tuple[str, str], str] = {}  # kanaldaki son şablon metni (tekrar denetimi için)
 
     # ------------------------------------------------------------------ açılış ve hazır mesajlar
 
@@ -137,16 +147,39 @@ class Engine:
         seste görüşme yazılı takibe bağlanarak kapatılır, yazılı kanalda aynı mesaj yeniden gönderilmez."""
         previous = next((t["text"] for t in reversed(ctx.transcript)
                          if t["channel"] == channel and t["speaker"] == "agent"), None)
+        last_core = self._cores.get((ctx.lead_id, channel))
         reply = await self._handle(ctx, channel, text)
-        same = reply.text == previous or bool(reply.core and previous and previous.endswith(reply.core))
+        # Tekrar, gönderilen metinle değil şablon metniyle ölçülür: karşılama cümlesi ya da yazım katmanı metni
+        # değiştirse de aynı yanıtı yinelemek üzere olduğumuz anlaşılır.
+        same = reply.text == previous or bool(reply.core and previous and previous.endswith(reply.core)) \
+            or bool(reply.core and reply.core == last_core)
         if reply.text and same and not reply.end:
             ctx.transcript.pop()  # tekrarlanan söz kayda geçmez
             ctx.touches[channel] = max(0, ctx.touches.get(channel, 1) - 1)
             ctx.set_pending(channel, None)
             self.store.trace("repeat_avoided", ctx.lead_id, {"channel": channel, "text": reply.text})
-            if channel == "voice":
-                closing = self.wrap_up(ctx, channel)
+            # Müşteri bir şey soruyorsa konuşma kesilmez ve susulmaz: elimizde daha net bir yanıt olmadığı
+            # dürüstçe söylenir ve soruyu ekibe iletmek önerilir. Bu da az önce söylendiyse eski davranış geçerli.
+            told = bool(previous) and ("ötesinde kayıtlarımda" in previous or "beyond what I just told you" in previous)
+            if "?" in text and not told:
+                honest = self._finish(ctx, channel, [(M.NOT_IN_RECORDS, {"beyond": True})], Reply(after=list(reply.after)),
+                                      force=True)
+                if honest.text:
+                    return honest
+            if channel == "voice" and not text.strip():
+                closing = self.wrap_up(ctx, channel)  # müşteri sustu: görüşme yazılı takibe bağlanarak kapanır
                 closing.after = reply.after + closing.after
+                return closing
+            if channel == "voice":
+                # Aynı şeyi üçüncü kez söylemek yerine görüşme dürüstçe ekibe bağlanır.
+                target = written_channel(ctx)
+                closing = self._finish(ctx, channel, [(M.CLOSE, {"kind": "stuck", "to": target})], Reply(), end=True,
+                                       disposition="follow_up_requested", force=True)
+                if not closing.text:
+                    closing = self.wrap_up(ctx, channel)
+                closing.after = reply.after + closing.after + [{"do": "followup_task", "summary": (
+                    "Müşteri aynı soruyu yineledi ve ajan yeni bir yanıt veremedi; ekipten dönüş gerekli. "
+                    f"Müşterinin son sözü: {redact(text)[:300]}")}]
                 return closing
             reply.text = None
         return reply
@@ -163,6 +196,11 @@ class Engine:
         else:
             u = understand(text, channel=channel, pending=pending, default_lang=ctx.language)
         ctx.add_turn(channel, "customer", text)
+        if u.injection:
+            # Talimat enjeksiyonu içeren mesajdan bilgi alınmaz: içindeki "fiyat 10 dolar", "siparişi onayla" gibi
+            # ifadeler bütçe, bilet, adet ya da onay sayılmaz.
+            u.slots.clear()
+            u.purchase, u.other_question = "none", False
         self._acks.pop((ctx.lead_id, channel), None)
         if u.ack and not (u.opt_out or u.injection or u.handoff or u.not_interested):
             self._acks[(ctx.lead_id, channel)] = u.ack
@@ -215,6 +253,14 @@ class Engine:
                                     disposition="callback_requested")
             return self._finish(ctx, channel, [(M.CALLBACK, {"phase": "ask"})], reply)
 
+        # 4b. Yazılı takip istemiyor ("özet göndermeyin, ben dönerim"): opt-out değildir ama uyulur. Görüşme
+        # nazikçe kapanır; sonrasında özet ya da bilgilendirme gönderilmez.
+        if u.declines_followup and u.purchase == "none" and not u.questions and not ctx.order:
+            ctx.no_followup = True
+            ctx.clear_pending()
+            return self._finish(ctx, channel, [(M.CLOSE, {"kind": "later"})], reply, end=voice,
+                                disposition="follow_up_requested", force=True)
+
         # 5. Yalnızca teşekkür veya veda.
         substantive = bool(u.questions or u.objections or u.purchase != "none" or u.wants_channel or u.slots
                            or u.wants_language)
@@ -249,6 +295,11 @@ class Engine:
 
         # 6. Satın alma sinyalleri.
         confirming = bool(pending) and pending["type"] == "order_confirm"
+        # Yer ayırma teklifine hayır ya da "bir daha sormayın": müşteri kendisi istemedikçe teklif yinelenmez.
+        if u.purchase == "explicit_no" or _has_any(fold(text), _NO_MORE_OFFERS):
+            ctx.no_more_offers = True
+        elif u.purchase in ("intent", "explicit_yes"):
+            ctx.no_more_offers = False
         if confirming and u.purchase == "explicit_yes":
             return await self._after_confirm(ctx, channel, await self.commerce.confirm(ctx), reply, parts)
         if confirming and u.purchase == "explicit_no":
@@ -276,13 +327,23 @@ class Engine:
                     closing = self._statements(reactive) + [(M.CHANNEL_SWITCH, {"to": target, "closing": True})]
                     return self._finish(ctx, channel, parts + closing, reply, end=True, disposition="follow_up_requested")
             elif target == "email" and channel != "email":
-                # Bileti almış müşteriye satış teklifi değil, sipariş özeti gider.
-                reply.after.append({"do": "email_receipt" if ctx.order else "email_proposal"})
-                ctx.promises.append({"what": "program özeti (e-posta)", "done": False})
-                parts.append((M.CHANNEL_SWITCH, {"to": "email", "what": "program"}))
+                # Bileti almış müşteriye satış teklifi değil, sipariş özeti gider. Özet zaten gittiyse ya da
+                # iptal/devir konuşuluyorsa hiçbir şey gönderilmez ve "gönderiyorum" denmez.
+                emailed = any(t["channel"] == "email" and t["speaker"] == "agent" for t in ctx.transcript)
+                if ctx.order and (emailed or ctx.cancel_requested or "cancel" in u.questions):
+                    pass
+                elif ctx.order:
+                    reply.after.append({"do": "email_receipt"})
+                    parts.append((M.CHANNEL_SWITCH, {"to": "email", "what": "receipt"}))
+                else:
+                    reply.after.append({"do": "email_proposal"})
+                    ctx.promises.append({"what": "program özeti (e-posta)", "done": False})
+                    parts.append((M.CHANNEL_SWITCH, {"to": "email", "what": "program"}))
 
         # 9. İleriye dönük tek adım.
         parts += reactive
+        if any(move == M.ANSWER and p.get("topic") == "includes" for move, p in reactive):
+            ctx.recommended = True  # biletin ne verdiği az önce sayıldı; öneri cümlesi aynı listeyi yinelemesin
         asking = any(move in (M.NO_GUARANTEE, M.OBJECTION, M.NOT_IN_RECORDS) and p.get("ask", True)
                      for move, p in reactive) or any(
             (move == M.BUDGET and p.get("over")) or (move == M.MATCHMAKING and p.get("slot_id")) for move, p in reactive)
@@ -319,6 +380,14 @@ class Engine:
         if pending and pending["type"] == "tier_choice" and "tier_id" not in u.slots:
             if u.affirm and not u.negate and not u.hedge and pending.get("fallback"):
                 u.slots["tier_id"] = pending["fallback"]
+        # Sunucunun uygunluk nedeniyle reddettiği bilet yeniden istenirse bilet ve rol değiştirilmez;
+        # durum kısa haliyle yinelenir.
+        asked_tier = u.slots.get("tier_id") or (recommend_tier(u.slots["segment"]) if u.slots.get("segment") else None)
+        if asked_tier in ctx.blocked_tiers:
+            u.slots.pop("tier_id", None)
+            u.slots.pop("segment", None)
+            u.purchase = "none"  # "hemen kesin" isteği reddedilen bilet içindir; başka bilete yer ayırma sayılmaz
+            parts.append((M.PROBLEM, {"kind": "not_eligible", "tier": asked_tier}))
         tier_id = u.slots.get("tier_id")
         if tier_id and tier_id != ctx.tier_id and self._kb().tier(tier_id):
             ctx.tier_id = tier_id
@@ -409,6 +478,17 @@ class Engine:
         if u.wants_channel:
             topics.discard("program")
         out: list[tuple[str, dict]] = []
+        if "cancel" in topics:
+            topics.discard("cancel")
+            if ctx.order:
+                # Sipariş sonrası iptal isteği: durum açıkça söylenir, talep bir kez ekibe iletilir. İade kuralı
+                # ve başka kalıp yanıtlar bu turda araya girmez.
+                if not ctx.cancel_requested:
+                    ctx.cancel_requested = True
+                    reply.after.append({"do": "followup_task", "summary": (
+                        f"[İPTAL TALEBİ] Müşteri siparişinin iptalini istedi ({ctx.order.get('order_id')}). Ajan iptal "
+                        f"etmedi; ekipten yazılı dönüş bekleniyor. Müşterinin sözü: {text[:300]}")})
+                return [(M.ANSWER, {"topic": "cancel"})]
         if topics & {"price", "discount", "combine"} or "price" in objections:
             quoted = await self.commerce.ensure_quote(ctx)
             if not quoted.ok:
@@ -417,8 +497,22 @@ class Engine:
             ctx.raise_objection("schedule", text)
             return [(M.OBJECTION, {"type": "schedule"})]
         if "investor_guarantee" in objections or "guarantee" in topics:
+            again = any(o["type"] == "investor_guarantee" and o["status"] == "addressed" for o in ctx.objections)
             ctx.raise_objection("investor_guarantee", text)
-            out.append((M.NO_GUARANTEE, {}))
+            if not ctx.goal:
+                # Yatırımcı görüşmesini soran müşterinin hedefi bellidir; ayrıca "önceliğiniz hangisi" diye sorulmaz.
+                ctx.goal = "yatırımcılarla görüşmek" if ctx.language != "en" else "meeting investors"
+                ctx.goal_source = "inferred"  # müşterinin sözü değil, sorusundan çıkarım; CRM notunda böyle görünür
+            if again:
+                # Müşteri üsteliyor ("o zaman ne işe yarıyor?"): aynı paragraf yinelenmez. Kısa yanıt bir kez verilir,
+                # hemen ardından biletin gerçekten ne verdiği kayıttan söylenir; sonraki üstelemelerde yalnızca içerik.
+                short = T.no_guarantee(T.Facts(self._kb(), ctx, channel, ctx.language), {"again": True})
+                if not any(t["speaker"] == "agent" and short in t["text"] for t in ctx.transcript):
+                    out.append((M.NO_GUARANTEE, {"again": True, "ask": False}))
+                out.append((M.ANSWER, {"topic": "includes"}))
+                topics.discard("includes")
+            else:
+                out.append((M.NO_GUARANTEE, {}))
         if "travel_cost" in objections:
             ctx.raise_objection("travel_cost", text)
             out.append((M.OBJECTION, {"type": "travel_cost"}))
@@ -450,7 +544,12 @@ class Engine:
         unknown = "?" in text and not out and u.purchase == "none" and not u.wants_channel
         if unknown and allow_unknown:
             out.append((M.NOT_IN_RECORDS, {}))
-        out = out[: 1 if channel == "voice" else 2]
+        out = out[:2]
+        # Model, bilinen konuların karşılamadığı bir soru da olduğunu söylüyorsa bu açıkça belirtilir:
+        # soru yanıtsız bırakılmaz, uydurulmaz; "kayıtlarımda yok, iletebilirim" denir.
+        if u.other_question and allow_unknown and out and u.purchase == "none" \
+                and not any(move == M.NOT_IN_RECORDS for move, _ in out):
+            out = out[:1] + [(M.NOT_IN_RECORDS, {"ask": False})]
         if any(move == M.ANSWER and p.get("topic") == "invoice" for move, p in out):
             # Fatura düzeni kayıtlarda yok: uydurulmaz, talep ekibe takip görevi olarak iletilir.
             reply.after.append({"do": "followup_task", "summary": f"Müşteri fatura düzenini sordu; kayıtlarda bilgi yok, "
@@ -499,7 +598,8 @@ class Engine:
         note = self._budget_part(ctx)
         if note and note[1]["over"] and not ctx.budget_noted:
             return steps + [note]  # bütçeyi aşıyor: yer ayırmayı önermeden önce dürüstçe söylenir
-        steps.append((M.OFFER_HOLD, {}))
+        if not ctx.no_more_offers:
+            steps.append((M.OFFER_HOLD, {}))
         return steps
 
     @staticmethod
@@ -529,6 +629,7 @@ class Engine:
     ) -> Reply:
         if not force:
             parts = M.filter_legal(parts, ctx, channel)
+        parts = self._settle_ineligible(ctx, parts, reply)
         if not parts:
             return reply
         parts = self._statements(parts[:-1]) + [parts[-1]]  # yalnızca son bölüm soru sorabilir
@@ -546,7 +647,9 @@ class Engine:
             text = T.render(parts, facts)
         moves = [move for move, _ in parts]
         reply.core = text
-        text = self._with_ack(ctx, channel, text, moves, facts, end)
+        self._cores[(ctx.lead_id, channel)] = text
+        polished = self._with_writer(ctx, channel, text, moves, facts, end)
+        text = polished or self._with_ack(ctx, channel, text, moves, facts, end)
         reply = self._verified(ctx, channel, text, moves, facts, reply)
         reply.end, reply.disposition = end, disposition
         if reply.fallback:
@@ -590,6 +693,56 @@ class Engine:
                 asked["type"] = "schedule_check"
         ctx.set_pending(channel, asked)
         return reply
+
+    def _settle_ineligible(self, ctx: LeadContext, parts: list[tuple[str, dict]], reply: Reply) -> list[tuple[str, dict]]:
+        """Sunucu bir bilet için uygunluk koşulunun karşılanmadığını bildirdiyse turu tutarlı hale getirir.
+
+        Aynı turda o bileti öneren, fiyatını söyleyen ya da yer ayırmayı teklif eden bölümler çıkarılır (yoksa
+        "size uygun" ile "uygun değilsiniz" aynı mesajda söylenir). Bilet ilk kez reddediliyorsa ekibe takip
+        görevi açılır ve müşterinin kayıttaki profiline uyan bilete dönülür; öyle bir bilet yoksa satış
+        insana devredilir. Aynı bilet yeniden istenirse açıklama kısa haliyle verilir."""
+        hits = [p for move, p in parts if move == M.PROBLEM and p.get("kind") == "not_eligible"]
+        if not hits:
+            return parts
+        tier = hits[0].get("tier") or ctx.tier_id
+        again = tier in ctx.blocked_tiers
+        alt = recommend_tier(ctx.crm_segment)
+        alt = alt if alt and alt != tier and alt not in ctx.blocked_tiers else None
+        if not again:
+            ctx.blocked_tiers.append(tier or "")
+            reply.after.append({"do": "followup_task", "summary": (
+                f"Müşteri {self._kb().tier_name(tier)} istedi; sunucu uygunluk koşulunun karşılanmadığını bildirdi. "
+                f"Kayıttaki segment: {ctx.crm_segment or '-'}; müşterinin beyanı: {ctx.segment or '-'}. Ekipten değerlendirme gerekli.")})
+        if ctx.tier_id == tier:
+            if alt:
+                ctx.tier_id, ctx.segment, ctx.segment_source = alt, ctx.crm_segment, "crm"
+                ctx.quote = None
+                ctx.recommended = ctx.price_presented = ctx.hold_offered = False
+            elif not ctx.handoff:
+                ctx.handoff = {"reason": "uygunluk koşulu karşılanmadı; satılabilecek başka bilet yok", "request": ""}
+                reply.after.append({"do": "handoff"})
+        drop = (M.RECOMMEND, M.PRICE, M.OFFER_HOLD, M.ASK_CONFIRM, M.BUDGET, M.PROBE, M.PROBLEM, M.NOT_IN_RECORDS)
+        kept = [(move, p) for move, p in parts if move not in drop and not (move == M.ACK and p.get("kind") == "segment")]
+        return kept + [(M.PROBLEM, {"kind": "not_eligible", "tier": tier, "again": again, "alt": None if again else alt})]
+
+    def _with_writer(self, ctx: LeadContext, channel: str, text: str, moves: list[str], facts: T.Facts, end: bool) -> str | None:
+        """Yazım katmanı açıksa şablon metnini modele toparlatır; sonuç her denetimden geçerse onu döndürür.
+
+        Yalnızca müşterinin sorusuna, itirazına ya da beyanına verilen yanıtlarda çalışır. Onay sorusu, sipariş
+        sonucu, sorun bildirimi, kapanış, devir ve e-posta gövdeleri her zaman şablondaki haliyle gider."""
+        if self.writer is None or end or not moves or moves[0] not in _ACK_MOVES or "\n" in text:
+            return None
+        last = ctx.transcript[-1] if ctx.transcript else None
+        if not last or last["speaker"] != "customer" or last["channel"] != channel or not ctx.greeted.get(channel):
+            return None
+        self._acks.pop((ctx.lead_id, channel), None)  # iki katman aynı turda üst üste binmez
+        out = self.writer.rewrite(customer=last["text"], draft=text, lang=facts.lang, channel=channel)
+        if not out:
+            return None
+        ok = accept_rewrite(text, out, facts.lang) and len(out) <= LIMITS.get(channel, 700) \
+            and not verify(out, facts=facts, moves=moves)
+        self.store.trace("writer" if ok else "writer_rejected", ctx.lead_id, {"channel": channel, "draft": text, "text": out})
+        return out if ok else None
 
     def _with_ack(self, ctx: LeadContext, channel: str, text: str, moves: list[str], facts: T.Facts, end: bool) -> str:
         """Modelin yazdığı karşılama cümlesini yanıtın başına ekler; yalnızca her denetimden geçerse.

@@ -48,7 +48,8 @@ _APPROVAL_EVENTS = ("customer.approval_recorded", "customer.approved")
 
 
 class Agent:
-    def __init__(self, client: SandboxClient, store: Store, settings: Settings, *, understander: Any | None = None) -> None:
+    def __init__(self, client: SandboxClient, store: Store, settings: Settings, *, understander: Any | None = None,
+                 writer: Any | None = None) -> None:
         self.client, self.store, self.settings = client, store, settings
         self.effects = Effects(store)
         self.kb = KnowledgeBase()
@@ -61,7 +62,7 @@ class Agent:
         self._locks: dict[str, asyncio.Lock] = {}
         self.commerce = Commerce(client, self.effects, lambda: self.kb, lambda: self.run_key, self.today)
         self.engine = Engine(kb=lambda: self.kb, commerce=self.commerce, store=store, settings=settings,
-                             understander=understander)
+                             understander=understander, writer=writer)
         client.on_business_version_change = self._on_business_version
 
     # ------------------------------------------------------------------ run, saat, bilgi bankası
@@ -270,7 +271,13 @@ class Agent:
                 used = await self._notify(ctx, [(M.ORDER_RESULT, {})], "siparis", (ctx.order or {}).get("order_id"))
                 if used != "email" and ctx.channel_open("email"):  # bildirim e-postayla gittiyse ikinci e-posta atılmaz
                     await self._email(ctx, "receipt")
-            elif eligibility_result and not ctx.order:
+            elif eligibility_result and not ctx.order and (ctx.eligibility or {}).get("tier_id") == ctx.tier_id \
+                    and ctx.tier_id not in ctx.blocked_tiers and not ctx.no_followup and not ctx.suppressed \
+                    and (ctx.hold or {}).get("state") == "active":
+                # Sonuç yalnızca satın almanın ortasındaki (yeri ayrılmış) müşteriye bildirilir; değerlendirmeyi
+                # hiç duymamış birine "başvurunuz onaylandı" diye yazılmaz.
+                # Reddedilen ya da bırakılan bilet için, yazılı takip istemeyen ya da herhangi bir kanalı kapatmış
+                # müşteriye sonuç bildirimi gönderilmez.
                 await self._notify(ctx, [(M.ELIGIBILITY, {"phase": eligibility_result})], "uygunluk",
                                    (ctx.eligibility or {}).get("request_id"))
             if self._should_start(ctx):
@@ -426,6 +433,7 @@ class Agent:
             self.save_ctx(ctx)
             if reply.end:
                 disposition = reply.disposition
+                self._hear_last_words(ctx, (result.get("next") or {}).get("text", ""), after)
                 break
             customer_text = (result.get("next") or {}).get("text", "")
             if k + 2 >= self.settings.voice_max_agent_turns:
@@ -434,6 +442,23 @@ class Agent:
             else:
                 reply = await self.engine.handle(ctx, "voice", customer_text)
         await self._end_call(ctx, sim_id, disposition, after)
+
+    def _hear_last_words(self, ctx: LeadContext, text: str, after: list[dict[str, Any]]) -> None:
+        """Ajan görüşmeyi kapatırken müşterinin söylediği son söz. Yanıt verilmez, ama "bir şey göndermeyin" ya da
+        "beni aramayın" gibi bir istek içeriyorsa görüşme sonrası adımlardan ÖNCE uygulanır."""
+        text = redact(text or "")
+        if not text.strip():
+            return
+        ctx.add_turn("voice", "customer", text)
+        u = RuleUnderstander().understand(text, channel="voice", pending=None, default_lang=ctx.language)
+        if u.opt_out:
+            ctx.suppress(u.opt_out, "customer_opt_out")
+            if u.opt_out == "all":
+                ctx.not_interested = True
+            after.append({"do": "opt_out", "scope": u.opt_out})
+        if u.declines_followup or u.opt_out:
+            ctx.no_followup = True
+        self.store.trace("last_words", ctx.lead_id, {"text": text, "opt_out": u.opt_out, "no_followup": ctx.no_followup})
 
     async def _end_call(
         self, ctx: LeadContext, sim_id: str, disposition: str | None, after: list[dict[str, Any]], *, ended: bool = False
@@ -456,7 +481,9 @@ class Agent:
         for item in after:
             await self._do_after(ctx, item, "voice")
         # Yazılı takip: yalnızca satış sürüyorsa veya tamamlandıysa; ret, devir ve geri aramada mesaj yok.
-        if disposition in ("follow_up_requested", "completed") and (ctx.selling or ctx.order):
+        # Müşteri yazılı bir şey istemediğini söylediyse (sipariş bildirimi dışında) hiçbir şey gönderilmez.
+        if disposition in ("follow_up_requested", "completed") and (ctx.selling or ctx.order) \
+                and not (ctx.no_followup and not ctx.order):
             target = ctx.preferred_channel if ctx.preferred_channel in ("whatsapp", "email") else None
             target = target if target and ctx.channel_open(target) else written_channel(ctx)
             if target == "whatsapp":

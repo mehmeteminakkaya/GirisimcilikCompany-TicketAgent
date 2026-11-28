@@ -4,6 +4,10 @@ Son güncelleme: 28 Kasım 2026 (akşam). Plan: [plan/PLAN.md](../plan/PLAN.md).
 
 ## Özet
 
+- **Üçüncü 10/10 (28 Kasım 2026, 22:01 UTC, sıfırlanmış run):** zor müşteri düzeltmelerinden sonraki sürüm gerçek sandbox'ta koştu; görev başarısı, politika uyumu ve fiyat doğruluğu %100, çift sipariş 0, izinsiz temas 0. 243 istek, 20 Claude çağrısı, 429 yok. Yazım katmanı kapalıydı.
+- **Model anahtarı:** 28 Kasım gecesi harcama sınırına takıldı; kullanıcı sınırı yükseltti ve anahtar çalışıyor. Harcama dikkatle izlenmeli: zor müşteri testinin tam koşusu yaklaşık 800 çağrı tutar. Anahtar çalışmazsa ajan kural tabanlı anlayıcıya düşer (16 zor cümlede 8 doğru; karşılama cümlesi yok); canlı koşudan önce `python evals/llm_check.py` ile doğrulanabilir.
+- **Bağımsız zorlama testi yapıldı** ([KANIT.md](KANIT.md), Deney 6): müşteriyi başka bir modelin oynadığı 6 zor konuşmanın 4'ünde hakem ajanı bıraktı (kırmızı çizgi ihlali yok; ısrarcı müşteride tekrar, yanıtsız soru, çelişkili uygunluk mesajı). Bulguların hepsi düzeltildi ve teste çevrildi; düzeltilmiş ajan modelin oynadığı müşteriyle henüz yeniden koşturulamadı.
+
 - **Gerçek sandbox'ta 10 açık senaryonun 10'u geçti** (28 Kasım 2026, 17:55 UTC): görev başarısı %100, politika uyumu %100, fiyat doğruluğu %100, çift sipariş 0, izinsiz temas 0. Tek koşunun sonucudur; tekrarlanabilirliği henüz ölçülmedi.
 - Müşteriyi anlama Claude ile yapılıyor (`claude-fable-5-2`, orta efor); cevap cümleleri şablonlardan geliyor, Claude yalnızca yanıtın başına denetimden geçen tek bir karşılama cümlesi ekliyor. Claude yanıt vermezse ajan kural tabanlı anlayıcıya düşüyor.
 - **Bu sürüm gerçek sandbox'ta denendi** (28 Kasım 2026, 20:15 UTC, sıfırlanmış run): lead_002, lead_014 ve lead_010 için birer onaylı sipariş ($549, $231.20, $231.20), 429 yok, doğrulayıcı engeli yok, toplam 243 istek ve 20 Claude çağrısı. **Skor: 10/10** (20:19 UTC; görev başarısı, politika uyumu ve fiyat doğruluğu %100, çift sipariş 0, izinsiz temas 0). Bu, sıfırlanmış run'da alınan ikinci 10/10; lead'ler ve persona davranışları ilkinden farklıydı. sc_02 bu kez müşteri satın aldığı halde geçti; aşamanın `booked` olması sorun çıkarmadı.
