@@ -303,7 +303,8 @@ class ScriptedCustomer:
 
         if channel != s.buy_channel:
             # Bu kanalda almayacak: ayrıntıyı satın alacağı kanaldan ister.
-            if channel == "voice" and not self._detail_asked:
+            # (Ses izni olmayan müşteriyle ilk temas WhatsApp'tır; e-postadan alacaksa bunu orada ister.)
+            if s.buy_channel in ("whatsapp", "email") and not self._detail_asked:
                 self._detail_asked = True
                 return CustomerReply(self.say(f"detail_{s.buy_channel}"))
             if channel in self._thanked:

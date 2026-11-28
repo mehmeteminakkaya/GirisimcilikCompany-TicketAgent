@@ -70,6 +70,7 @@ Bunlar kullanıcının açık talimatlarıdır; hiçbir gerekçeyle esnetilmez.
 ```
 python -m pytest -q                  # tüm testler (iki yanıt biçiminde)
 python evals/scorecard.py 1000 7     # 1.000 yapay müşteri; farklı tohumlarla yinele
+python evals/reliability.py 200 8 1  # aynı görev 8 farklı koşulda: hepsi geçmeli
 ```
 
 - Karnede kaçan satış ya da kural ihlali varsa `python evals/scorecard.py one <tohum> <no>` ile dökümüne
@@ -106,6 +107,8 @@ gibi söylenir; "mükemmel" denmez, ölçülen söylenir.
 |---|---|
 | `docs/TEK-SAYFA.md` | Jüri için tek sayfalık teknik açıklama ve bilinen sınırlamalar |
 | `docs/KANIT.md` | Track kanıtları: ölçümler, önce/sonra deneyleri, nasıl yeniden üretilir |
+| `docs/DEMO.md` | 3 dakika 40 saniyelik demo akışı, komutlar, yedek planlar, jüri soruları |
+| `docs/kanit-raporu.html` | Son canlı koşudan üretilen kanıt sayfası (`python evals/report.py`) |
 | `docs/DURUM.md` | Güncel durum ve gerçek sandbox'ta öğrenilenler |
 | `plan/` | Ana plan ve ekler (API akışları, konuşma tasarımı, test, demo) |
 | `site/` | Sitenin ve API sözleşmesinin okunmuş kopyası |

@@ -139,6 +139,44 @@ Son durum, altı farklı tohumla:
 Müşteri başına ortalama 45 istek. Karne sahte sandbox'a karşı çalışır; gerçek personaların davranışı
 farklı olabilir.
 
+### Deney 5 — Tekrar güvenilirliği (k'de k)
+
+Tek bir başarılı konuşma kanıt değildir; jüri akışı da aynı senaryoyu farklı personalarla tekrarlar.
+Müşteri hizmeti ajanları için önerilen ölçüyü kullandık (tau-bench, arXiv 2406.12045): bir görevin
+k denemesinin **hepsi** geçiyor mu?
+
+Her görev bir müşteri niyetidir (hangi lead, hangi itirazlar, alacak mı, vazgeçecek mi). Aynı görev 8 kez,
+her seferinde başka bir dil, satın alma kanalı, hata enjeksiyonu ve yanıt biçimiyle koşturulur.
+
+| Tohum | Konuşma | Deneme başarısı | 8'de 8 geçen görev |
+|---|---|---|---|
+| 1 | 200 görev x 8 = 1.600 | 1600/1600 | 200/200 |
+| 2 | 200 görev x 8 = 1.600 | 1600/1600 | 200/200 |
+
+Koşullar: hata yok, kayıp confirm yanıtı, yinelenen olay, karışık olay sırası, hız sınırı, teslim hatası,
+dolu bilet; üç yanıt biçimi (iki eski biçim ve 28 Kasım akşamı gelen yalın lead kaydı). 14 görev türü:
+düz alıcı, itirazlı alıcı, kararsız, ilgisiz, opt-out, kayıtlı opt-out, insan isteyen, meşgul, tarih
+çakışması, talimat enjeksiyonu, çekingen onay, çift onay, rol değişimi, birden çok bilet.
+
+İlk koşuda sonuç 1556/1600 ve 185/200 idi. Kalan 44 denemenin hepsi tek bir örüntüydü: ses izni olmayan
+müşteri e-postadan almak istiyordu. İncelemede hatanın ajanda değil yapay müşteride olduğu görüldü:
+müşteri e-posta istediğini hiç söylemiyordu. Yapay müşteri düzeltildi; ajan kodu değişmedi. Bu
+kombinasyon eski karnede hiç yoktu, yani rapor bir kapsam boşluğunu ortaya çıkardı.
+
+```powershell
+python evals/reliability.py 200 8 1
+```
+
+Ölçüm sahte sandbox'a ve kendi yazdığımız müşterilere karşıdır.
+
+### Kanıt raporu
+
+`python evals/report.py`, ajanın yerel kayıtlarından [kanit-raporu.html](kanit-raporu.html) sayfasını üretir:
+her tur için müşterinin sözü, ajanın bunu nasıl anladığı, seçilen hamle, söylenen metin ve metnin dayandığı
+kayıtlar (teklif, bilet, SSS, oturum). Depodaki sayfa 28 Kasım 2026, 20:15 UTC canlı koşusundandır:
+3 lead, 3 sipariş, 23 ajan turunun 19'u bir kayda dayalı (kalan 4'ü selamlama ve kapanış), modelin yazdığı
+6 karşılama cümlesi kabul edildi, engellenen metin yok, 49 yan etkinin her biri tek kez gerçekleşti.
+
 ### Deney 4 — Modelin yazdığı cümlenin güvenliği
 
 Model yanıtın başına tek bir karşılama cümlesi önerir. Bu cümle bilgi taşıyamaz.

@@ -38,6 +38,7 @@ müşteri mesajı → temizle → anla (Claude) → karar ver (kod) → yaz (şa
 | Gerçek sandbox, 10 açık senaryo | İlk tam koşu 6/10; düzeltmelerden sonra sıfırlanmış run'larda iki kez 10/10 (17:55 ve 20:19 UTC) |
 | Çevrimdışı testler | 451 geçti; sahte sandbox'ı kullanan her test iki yanıt biçiminde koşar |
 | 1.000 yapay müşterilik karne, 6 farklı tohum | 6.000 müşteride kural ihlali 0; alması beklenen 2.623 müşterinin 2.623'ünde satış |
+| Tekrar güvenilirliği: 200 görev, her biri 8 farklı koşulda | 1.600 konuşmanın hepsi geçti; 200 görevin 200'ü 8'de 8 (iki tohumda) |
 | Müşteriyi anlama, 16 zor cümle | Claude 16/16, kural tabanlı anlayıcı 8/16 |
 | Süreç 8 farklı noktada öldürülür | Yeniden başlatınca tek sipariş, aynı sayıda mesaj |
 | 21 lead, eşzamanlı işleme | Sırayla 22,7 sn; 4'lü 7,8 sn; hepsi birden 2,1 sn; sonuç aynı |
