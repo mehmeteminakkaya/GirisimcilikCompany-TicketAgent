@@ -1,0 +1,15 @@
+# Gizli anahtarlar: asla commit'leme
+.env
+.env.*
+!.env.example
+
+# Telifli kitap PDF'leri repoya konmaz (notlar playbook/ içinde)
+kitaplar/
+
+# Python / araçlar
+__pycache__/
+*.pyc
+.venv/
+*.sqlite
+*.db
+.pytest_cache/
