@@ -189,6 +189,42 @@ def test_payment_invoice_schedule_and_role_statements() -> None:
     assert understand("Yatırımcı değilim, kendi startup'ımı kuruyorum.").slots == {"segment": "founder"}
 
 
+def test_card_and_contact_details_are_removed_before_anything_reads_them() -> None:
+    from kopru.textutil import CARD_MARK, CONTACT_MARK, redact
+
+    assert redact("Kart numaram 4242 4242 4242 4242, çekin.") == f"Kart numaram {CARD_MARK}, çekin."
+    assert redact("4242-4242-4242-4242") == CARD_MARK
+    assert redact("Call me at +1 (415) 555-0100 please") == f"Call me at {CONTACT_MARK} please"
+    assert redact("Adresim deniz.aksoy@example.test.") == f"Adresim {CONTACT_MARK}."
+    # Fiyat, bütçe, tarih, adet ve kampanya kodu bilgi olarak kalır.
+    for kept in ("Bütçem 250 dolar.", "$231.20 doğru mu?", "14-16 Mayıs 2027'de müsaitim.", "2 bilet, EARLY20 ile.",
+                 "My budget is 1500 USD for 3 tickets.", "2027-05-14 uygun."):
+        assert redact(kept) == kept
+    assert "payment" in understand(redact("Kart numaram 4242 4242 4242 4242, hemen çekin.")).questions
+    assert "payment" in understand(redact("Please charge my card 4242424242424242")).questions
+    for said in ("Beni kendi numaramdan arayın: +1 415 555 0100.", "Please call me at +1 415 555 0100 instead.",
+                 "Teklifi kişisel adresime gönderin: deniz.aksoy@example.test"):
+        u = understand(redact(said))
+        assert "contact" in u.questions and "venue" not in u.questions, said
+    assert "speakers" in understand("Deniz Aksoy'un keynote vereceğini duydum, doğru mu?").questions
+    assert "speakers" in understand("Is Deniz Aksoy speaking at the event?").questions
+
+
+def test_lead_in_sentence_must_carry_no_facts_or_promises() -> None:
+    from kopru.guard.verifier import ack_ok
+
+    for good, lang in (("Bunu sormanız çok yerinde.", "tr"), ("Uzun bir yolculuk için bunu tartmanız doğal.", "tr"),
+                       ("That is a fair thing to ask.", "en"), ("It makes sense to weigh this for a long trip.", "en")):
+        assert ack_ok(good, lang, "voice"), good
+    for bad, lang in (("Yatırımcılarla görüşmeniz garanti.", "tr"), ("Fiyat $99.", "tr"), ("Size 50 indirim var.", "tr"),
+                      ("Yatırımcılarla tanışacaksınız.", "tr"), ("Siparişiniz onaylandı.", "tr"), ("Emin misiniz?", "tr"),
+                      ("EXTRA90 kodunu kullanın.", "tr"), ("Uçak bilete dahil.", "tr"), ("Tamam. Hemen ayırıyorum.", "tr"),
+                      ("You will meet investors.", "en"), ("That is a fair thing to ask.", "tr"),  # dil uyuşmuyor
+                      ("I'll sort that out for you.", "en"), ("Your order is confirmed.", "en"), ("Ok", "en"),
+                      ("x" * 150 + ".", "en"), ("Bunu sormanız çok yerinde", "tr")):
+        assert not ack_ok(bad, lang, "whatsapp"), bad
+
+
 def test_named_campaign_codes_are_only_read_in_a_discount_context() -> None:
     asked = understand("USFOUNDER40 kodunu ben de kullanabilir miyim?")
     assert asked.codes == ["USFOUNDER40"] and asked.questions == ["discount"]
@@ -333,7 +369,8 @@ async def test_every_template_passes_the_verifier(client: SandboxClient, facts: 
     cases += [(M.OBJECTION, {"type": t}) for t in ("travel_cost", "online_value", "price", "think", "consult", "schedule")]
     cases += [(M.ANSWER, {"topic": t}) for t in ("price", "discount", "combine", "travel", "visa", "speakers", "refund",
                                                  "venue", "dates", "who", "eligibility", "availability", "program",
-                                                 "matchmaking", "payment", "invoice", "audience", "bilinmeyen")]
+                                                 "matchmaking", "payment", "invoice", "audience", "contact",
+                                                 "bilinmeyen")]
     cases += [(M.PROBLEM, {"kind": k}) for k in ("sold_out", "not_eligible", "confirm_missing", "system")]
     cases += [(M.CLOSE, {"kind": k}) for k in ("opt_out", "not_interested", "declined", "done")]
     cases += [(M.ACK, {"kind": k}) for k in ("language", "segment", "quantity", "share_offer", "thanks", "passed")]

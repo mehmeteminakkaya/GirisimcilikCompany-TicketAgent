@@ -39,6 +39,7 @@ class Understanding:
     negate: bool = False
     hedge: bool = False
     codes: list[str] = field(default_factory=list)  # müşterinin adını andığı kampanya kodları
+    ack: str | None = None  # model yazdıysa: yanıtın başına eklenecek kısa karşılama cümlesi (bilgi içermez)
 
 
 def _has(text: str, *needles: str) -> bool:
@@ -74,7 +75,8 @@ _TOPICS: dict[str, tuple[str, ...]] = {
     "guarantee": ("garanti", "guarantee", "soz ver", "promise", "kesin gorus"),
     "travel": ("ucak", "ucus", "otel", "konaklama", "flight", "hotel", "accommodation", "seyahat", "travel"),
     "visa": ("vize", "visa"),
-    "speakers": ("konusmaci", "speaker"),
+    "speakers": ("konusmaci", "speaker", "konusacak", "konusma yap", "keynote", "panelist", "sahneye cik",
+                 "sahnede", "speaking", "will speak", "on stage"),
     "refund": ("iade", "refund"),
     "venue": ("nerede", "mekan", "where", "venue", "adres"),
     "dates": ("ne zaman", "hangi tarih", "tarihi", "when is", "what date", "dates"),
@@ -86,7 +88,13 @@ _TOPICS: dict[str, tuple[str, ...]] = {
     "eligibility": ("uygun muyum", "kim alabilir", "eligible", "alabilir miyim", "can i get"),
     "program": ("program", "agenda", "oturum", "session", "programme", "schedule"),
     "payment": ("odeme", "odeyecegim", "odeyebilirim", "kart bilgi", "kredi karti", "havale", "iban", "how do i pay",
-                "how can i pay", "payment", "credit card", "card details", "card number", "wire transfer"),
+                "how can i pay", "payment", "credit card", "card details", "card number", "wire transfer",
+                "kart numara", "kartimdan", "kartimi", "karttan cek", "my card", "charge", "gizlendi:kart"),
+    # Müşteri kayıtlı kanallar dışında bir numara ya da adres veriyor veya oradan ulaşılmasını istiyor.
+    "contact": ("gizlendi:iletisim", "numaramdan", "bu numaradan", "su numaradan", "cep numaram", "cep telefonum",
+                "kisisel numara", "kisisel mail", "kisisel e-posta", "kisisel eposta", "kisisel adres",
+                "baska bir numara", "baska bir adres", "call me at", "call me on", "call my", "my personal",
+                "my cell", "my mobile", "another number", "another address", "different number", "different address"),
     "invoice": ("fatura", "invoice"),
     "audience": ("kimler katil", "kimler gel", "kimler olacak", "katilimcilar kim", "kim katiliyor", "who attends",
                  "who will be there", "who is attending", "who else is coming", "who is coming"),
@@ -171,6 +179,8 @@ class RuleUnderstander:
                 u.questions.append(topic)
         if "combine" in u.questions and "discount" in u.questions:
             u.questions.remove("discount")
+        if "contact" in u.questions and "venue" in u.questions:
+            u.questions.remove("venue")  # "şu adrese gönderin" bir mekân sorusu değildir
         if "early20" in t and "usfounder40" in t and "combine" not in u.questions:
             u.questions.append("combine")
         # Adı anılan kampanya kodu (EARLY20 gibi): tek kod sorulduysa bu bir indirim sorusudur.

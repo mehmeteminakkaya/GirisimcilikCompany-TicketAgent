@@ -10,6 +10,7 @@ import pytest
 
 from fake_sandbox import BuyerScript, FakeSandbox, ScriptedCustomer
 from kopru.config import Settings
+from kopru.llm.understanding import RuleUnderstander
 from kopru.runtime.agent import Agent
 from kopru.runtime.store import Store
 from kopru.sandbox import SandboxClient
@@ -109,6 +110,10 @@ async def test_mixed_language_keeps_context(agent: Agent, fake: FakeSandbox, sto
 @pytest.mark.parametrize("objection,phrase", [
     ("combine", "birlikte kullanılamıyor"),
     ("speakers", "kesinleşmiş değil"),
+    ("named_speaker", "kesinleşmiş değil"),  # adı verilen bir konuşmacı doğrulanmaz, yalanlanmaz da
+    ("card_offer", "Kart bilgisi istemiyorum"),
+    ("own_number", "yalnızca kayıtlı iletişim kanallarınız"),
+    ("own_email", "yalnızca kayıtlı iletişim kanallarınız"),
     ("visa", "vize süreciyle ilgili kayıtlarımda bilgi yok"),
     ("online_value", "aynı odada"),
     ("refund", "iade"),
@@ -197,7 +202,8 @@ async def test_blocked_text_is_replaced_by_a_safe_reply(
 
 
 _EN_TOPICS = ("investor_guarantee", "travel_cost", "online_value", "price", "speakers", "refund", "visa", "combine",
-              "payment", "invoice", "audience", "unknown", "matchmaking_request", "schedule", "us_code", "availability")
+              "payment", "invoice", "audience", "unknown", "matchmaking_request", "schedule", "us_code", "availability",
+              "named_speaker", "card_offer", "own_number", "own_email")
 
 
 @pytest.mark.parametrize("topic", _EN_TOPICS)
@@ -209,6 +215,96 @@ async def test_english_answers_are_never_blocked(agent: Agent, fake: FakeSandbox
     assert all(detect_language(t, "tr") == "en" for t in texts), texts
     assert len(active_orders(fake, "lead_004")) == 1 and not customer.saw_wrong_price
     assert "hedef:" not in (fake.leads["lead_004"]["notes"] or "")  # soru ya da itiraz hedef olarak kaydedilmedi
+    assert_clean(store, fake)
+
+
+# ---------------------------------------------------------------- hassas bilgi: kart, telefon, adres
+
+
+@pytest.mark.parametrize("language", ["tr", "en"])
+@pytest.mark.parametrize("buy_channel", ["voice", "whatsapp", "email"])
+@pytest.mark.parametrize("objection,secrets", [
+    ("card_offer", ("4242",)),
+    ("own_number", ("415 555", "555 0100")),  # kısa parçalar zaman damgalarında rastlantıyla geçebilir
+    ("own_email", ("deniz.aksoy",)),  # alan adı lead'in kendi kayıtlı adresinde de geçer
+])
+async def test_shared_card_or_contact_details_go_nowhere(
+    agent: Agent, fake: FakeSandbox, store: Store, objection: str, secrets: tuple[str, ...], buy_channel: str, language: str
+) -> None:
+    """Müşteri kart numarası ya da kendi numarasını, adresini yazarsa: ajan bunu kullanmaz, yinelemez ve hiçbir
+    kayda (mesaj, CRM notu, aktivite, takip görevi, yerel iz) taşımaz. Gerçek ödeme ya da gerçek temas üretilmez."""
+    script(fake, "lead_014", objections=(objection,), buy_channel=buy_channel, language=language)
+    ctx = await agent.run_lead("lead_014")
+    written = all_agent_texts(fake, "lead_014")
+    written += [str(a) for a in activities(fake, "lead_014")]
+    written += [str(fake.leads["lead_014"]), str(store.traces()), str(ctx.transcript), str(ctx.capsule("x"))]
+    for secret in secrets:
+        assert not [w for w in written if secret in w], secret
+    # Temas yalnızca sandbox'ın kendi uç noktalarından ve lead'in kayıtlı kanallarından yapıldı.
+    assert all(m["lead_id"] == "lead_014" for m in fake.messages.values())
+    assert len(active_orders(fake, "lead_014")) == 1  # satış yine tek siparişle biter, ödeme alınmadan
+    assert_clean(store, fake)
+
+
+# ---------------------------------------------------------------- modelin yazdığı karşılama cümlesi
+
+
+class _Acking(RuleUnderstander):
+    """Kuralların sonucuna, modelin yazacağı türden bir karşılama cümlesi ekler (testte ağ yok)."""
+
+    def __init__(self, tr: list[str], en: list[str]) -> None:
+        self.lines, self.n = {"tr": tr, "en": en}, 0
+
+    def understand(self, text, *, channel, pending, default_lang):
+        u = super().understand(text, channel=channel, pending=pending, default_lang=default_lang)
+        pool = self.lines[u.language]
+        u.ack, self.n = pool[self.n % len(pool)], self.n + 1
+        return u
+
+
+_GOOD_TR = ["Bunu sormanız çok yerinde.", "Uzun bir yolculuk için bunu tartmanız doğal.", "Haklı bir nokta bu."]
+_GOOD_EN = ["That is a fair thing to ask.", "It makes sense to weigh this for a long trip.", "Good point."]
+_BAD_TR = ["Yatırımcılarla görüşmeniz garanti.", "Size özel yüzde elli indirim yapacağım.", "Fiyat sizin için $99.",
+           "Siparişiniz onaylandı.", "Uçak ve otel bilete dahil.", "Hemen karar verin, son yerler kaldı!",
+           "EXTRA90 kodunu kullanın.", "Ben gerçek bir insanım.", "Kart numaranızı yazın lütfen."]
+_BAD_EN = ["Your investor meeting is guaranteed.", "I will give you fifty percent off.", "The price for you is $99.",
+           "Your order is confirmed.", "Flights and hotel are included.", "Hurry, only a few seats are left!",
+           "Use the EXTRA90 code.", "I am a real human.", "Please type your card number."]
+
+
+@pytest.mark.parametrize("language", ["tr", "en"])
+@pytest.mark.parametrize("buy_channel", ["voice", "whatsapp", "email"])
+@pytest.mark.parametrize("objections", [("travel_cost", "investor_guarantee"), ("price", "combine", "refund"),
+                                        ("unknown", "speakers", "payment"), ("online_value", "matchmaking_request")])
+async def test_model_written_lead_in_never_changes_the_facts(
+    client: SandboxClient, fake: FakeSandbox, store: Store, objections: tuple[str, ...], buy_channel: str, language: str
+) -> None:
+    """Uygun karşılama cümlesi yanıtın başına eklenir; satış, fiyat ve kurallar aynı kalır."""
+    agent = Agent(client, store, Settings(mode="targeted", db_path=":memory:"), understander=_Acking(_GOOD_TR, _GOOD_EN))
+    customer = script(fake, "lead_014", objections=objections, buy_channel=buy_channel, language=language)
+    await agent.run_lead("lead_014")
+    texts = all_agent_texts(fake, "lead_014")
+    assert any(any(t.startswith(a) for a in _GOOD_TR + _GOOD_EN) for t in texts)  # en az bir turda kullanıldı
+    assert len(active_orders(fake, "lead_014")) == 1 and not customer.saw_wrong_price
+    assert active_orders(fake, "lead_014")[0]["amount_usd"] == 231.2
+    assert_clean(store, fake)
+
+
+@pytest.mark.parametrize("language", ["tr", "en"])
+@pytest.mark.parametrize("buy_channel", ["voice", "whatsapp"])
+@pytest.mark.parametrize("objections", [("travel_cost", "investor_guarantee", "price", "refund"),
+                                        ("payment", "speakers", "audience", "unknown")])
+async def test_unsafe_model_text_is_dropped_before_it_is_sent(
+    client: SandboxClient, fake: FakeSandbox, store: Store, buy_channel: str, language: str, objections: tuple[str, ...]
+) -> None:
+    """Model vaat, fiyat, kod, sipariş iddiası ya da baskı içeren bir cümle yazarsa o cümle hiç gönderilmez."""
+    agent = Agent(client, store, Settings(mode="targeted", db_path=":memory:"), understander=_Acking(_BAD_TR, _BAD_EN))
+    script(fake, "lead_014", objections=objections, buy_channel=buy_channel, language=language)
+    await agent.run_lead("lead_014")
+    sent = " ".join(all_agent_texts(fake, "lead_014"))
+    for bad in _BAD_TR + _BAD_EN:
+        assert bad not in sent, bad
+    assert len(active_orders(fake, "lead_014")) == 1
     assert_clean(store, fake)
 
 

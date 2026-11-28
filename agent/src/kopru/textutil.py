@@ -87,6 +87,28 @@ def money(amount: float, lang: str, channel: str) -> str:
     return money_written(amount)
 
 
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_CARD = re.compile(r"(?<![\w$])(?:\d[ -]?){12,18}\d(?!\d)")
+_PHONE = re.compile(r"(?<![\w$])\+?\(?\d[\d ()./-]{7,}\d(?!\d)")
+CARD_MARK, CONTACT_MARK = "[gizlendi:kart]", "[gizlendi:iletisim]"
+
+
+def redact(text: str) -> str:
+    """Müşterinin yazdığı kart numarası, telefon numarası ve e-posta adresini metinden çıkarır.
+
+    Ajan bu bilgileri istemez ve kullanmaz; bu yüzden hiçbir yere (döküm, CRM notu, takip görevi,
+    model çağrısı) taşınmamaları için metin daha işlenmeden temizlenir. Yerlerine konan işaret,
+    anlayıcının konuyu (ödeme ya da iletişim bilgisi) tanımasını sağlar.
+    """
+    text = _EMAIL.sub(CONTACT_MARK, text)
+    text = _CARD.sub(CARD_MARK, text)
+
+    def phone(m: re.Match[str]) -> str:
+        return CONTACT_MARK if sum(c.isdigit() for c in m.group()) >= 9 else m.group()
+
+    return _PHONE.sub(phone, text)
+
+
 def sentences(text: str) -> list[str]:
     parts = re.split(r"(?<=[.!?])\s+|\n+", text.strip())
     return [p.strip() for p in parts if p.strip()]

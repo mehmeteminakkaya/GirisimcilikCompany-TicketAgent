@@ -52,11 +52,7 @@ Sayfanın gösterdiği etiketleri ve önerileri üreten kod pakette açık duruy
 
 Paketteki örnek veride SSS 14 kayıt; arayüz, saat dilimi ve arama saatiyle ilgili iki kaydı göstermiyor. Canlı veride 12 kayıt var.
 
-## 5. Organizatörün senaryo listesi
-
-Paket, organizatörün test senaryosu listesini de içeriyor; bir bölümü `hidden_jury` olarak işaretli. Bu liste bu depoya kopyalanmadı. Ajanın davranışı hiçbir senaryo numarasına veya lead kimliğine göre özelleştirilmedi; ajan yayımlanmış kurallara (bilgi bankası, izinler, uygunluk, sahte ödeme, segmentle bilet uyumu, yalnızca sandbox) göre çalışıyor ve testler bu kuralları sınıyor.
-
-## 6. Bu bulgularla yapılanlar
+## 5. Bu bulgularla yapılanlar
 
 | Bulgu | Yapılan |
 |---|---|

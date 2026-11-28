@@ -5,8 +5,11 @@ Son güncelleme: 28 Kasım 2026 (akşam). Plan: [plan/PLAN.md](../plan/PLAN.md).
 ## Özet
 
 - **Gerçek sandbox'ta 10 açık senaryonun 10'u geçti** (28 Kasım 2026, 17:55 UTC): görev başarısı %100, politika uyumu %100, fiyat doğruluğu %100, çift sipariş 0, izinsiz temas 0. Tek koşunun sonucudur; tekrarlanabilirliği henüz ölçülmedi.
-- Müşteriyi anlama Claude ile yapılıyor (`claude-fable-5-2`, orta efor); cevap cümleleri şablonlardan geliyor. Claude yanıt vermezse ajan kural tabanlı anlayıcıya düşüyor.
-- 317 çevrimdışı test geçiyor; sahte sandbox'ı kullanan her test iki yanıt biçiminde de koşuyor. 1.000 yapay müşterilik karne (`evals/scorecard.py`) kural ihlali göstermiyor.
+- Müşteriyi anlama Claude ile yapılıyor (`claude-fable-5-2`, orta efor); cevap cümleleri şablonlardan geliyor, Claude yalnızca yanıtın başına denetimden geçen tek bir karşılama cümlesi ekliyor. Claude yanıt vermezse ajan kural tabanlı anlayıcıya düşüyor.
+- **Bu sürüm gerçek sandbox'ta denendi** (28 Kasım 2026, 20:15 UTC, sıfırlanmış run): lead_002, lead_014 ve lead_010 için birer onaylı sipariş ($549, $231.20, $231.20), 429 yok, doğrulayıcı engeli yok, toplam 243 istek ve 20 Claude çağrısı. **Skor: 10/10** (20:19 UTC; görev başarısı, politika uyumu ve fiyat doğruluğu %100, çift sipariş 0, izinsiz temas 0). Bu, sıfırlanmış run'da alınan ikinci 10/10; lead'ler ve persona davranışları ilkinden farklıydı. sc_02 bu kez müşteri satın aldığı halde geçti; aşamanın `booked` olması sorun çıkarmadı.
+- 451 çevrimdışı test geçiyor; sahte sandbox'ı kullanan her test iki yanıt biçiminde de koşuyor. 1.000 yapay müşterilik karne (`evals/scorecard.py`) altı farklı tohumda kural ihlali ve kaçan satış göstermiyor.
+- Bu sürümdeki ekler (yalnızca çevrimdışı ve Claude kontrolüyle doğrulandı, gerçek sandbox'ta henüz denenmedi): kart, telefon ve adres bilgisinin silinmesi; kayıt dışı iletişim isteğine yanıt; adı verilen konuşmacı sorusu; yinelenen soruda görüşmenin kesilmemesi; karşılama cümlesi; lead'lerin eşzamanlı işlenmesi (`KOPRU_MAX_PARALLEL_LEADS`, varsayılan 4).
+- Jüri belgeleri: [TEK-SAYFA.md](TEK-SAYFA.md) ve [KANIT.md](KANIT.md). Çalışma talimatı: [CLAUDE.md](../CLAUDE.md).
 - Gerçek sandbox'a bağlanmak varsayılan olarak kilitli; canlı koşular `evals/live_run.py` ile ve her seferinde açık onayla yapılıyor.
 
 ## Gerçek sandbox'ta öğrenilenler
@@ -16,6 +19,7 @@ Keşifle doğrulananlar. Sahte sandbox ve ajan bunlara göre güncellendi.
 | Konu | Gerçekte olan |
 |---|---|
 | Müşteri onayı (B1) | Müşteri fiyatı duyduktan sonra net bir "alıyorum" derse sunucu onayı o an kaydediyor ve `customer.approval_recorded` olayı üretiyor (`payload`: `quote_id`, `approval_id`, `source`). Ajan bu durumda yeniden onay sormadan hold ve confirm yapıyor; onay kaydı yoksa sunucu 422 döndürüyor ve onay sorusu soruluyor. Skor raporunda onay kaynağı `message` veya `simulation_turn` görünüyor. |
+| Lead kaydı (28 Kasım akşamı değişti) | `GET /leads` ve `GET /leads/{id}` artık yalın: ad, konum, segment, ilgilendiği bilet, dil, kaynak, iletişim, sürüm. **İzinler, aşama, bütçe, itiraz ve ayrıntılar lead kaydında yok.** İzin ve aşama yalnızca `GET /runs/{run_id}/state` içinde (`leads[].permissions`, `deal_stage`). İstemci eksik alanları oradan tamamlıyor; durum okunamazsa ajan kimseye ulaşmıyor. Bütçe ve hedef artık yalnızca konuşmadan öğreniliyor. Sahte sandbox'ta bu biçim `lean` lehçesi (`tests/test_lean_leads.py`). |
 | Okuma yanıtları (B13) | Karışık: lead ve bilet kimliği `id`, lead konumu `location` içinde; SSS `id`, `question`, `answer`; biletlerde iç içe `availability`. Çevirici katman hepsini okudu. |
 | Olaylar | Alanlar `payload` içinde. Olay yokken `next_cursor` boş geliyor. Yoklama aralığı önerisi 1 saniye. |
 | Lead sürümü | `ETag` başlığı `"1-gzip"` biçiminde gelebiliyor; `If-Match` için sondaki ek atılıyor. |
@@ -67,7 +71,7 @@ Aynı turda eklenen davranışlar: ödeme sorusu, fatura talebi, tarih çakışm
 
 **CRM.** Aşama, sonraki adım, bütçe, notlar ve dil güncellenir. Ana itiraz ve dil etiketi kayıtlardaki sözcüklerle yazılır ("Travel justification", `tr-TR`).
 
-**Doğrulayıcı.** 15 kural: kaynaksız tutar, bilinmeyen kampanya, vaat dili, sipariş yokken "kaydedildi", seyahatin dahil olduğu iddiası, onaysız "görüşme ayarlandı", kanıtsız kıtlık, addan cinsiyet çıkaran hitap, dolu bilgiyi yeniden sorma, dil uyumsuzluğu, biçim, yapay zekâ beyanı, dış adres, fiyat hamlesi dışında tutar, ödeme bilgisi isteme veya ödeme alınmış gibi sunma. Bir metin engellenirse müşteriye olgu içermeyen güvenli bir cümle söylenir ve takip görevi açılır.
+**Doğrulayıcı.** 17 kural: kaynaksız tutar, bilinmeyen kampanya, vaat dili, sipariş yokken "kaydedildi", seyahatin dahil olduğu iddiası, onaysız "görüşme ayarlandı", kanıtsız kıtlık, addan cinsiyet çıkaran hitap, dolu bilgiyi yeniden sorma, dil uyumsuzluğu, biçim, yapay zekâ beyanı, dış adres, fiyat hamlesi dışında tutar, ödeme bilgisi isteme veya ödeme alınmış gibi sunma. Bir metin engellenirse müşteriye olgu içermeyen güvenli bir cümle söylenir ve takip görevi açılır.
 
 **Güvenilirlik.** Deterministik anahtarlar, giden kutusu, lead başına sıralı işleme, yeniden deneme ve `Retry-After`, uyarlanabilir eşzamanlılık, devre kesici, run değişimi ve sıfırlama tespiti, çökme sonrası kurtarma.
 
@@ -134,11 +138,12 @@ Aşağıdakiler API dokümanında yazmadığı için tahminle modellendi. Keşif
 
 1. **Tekrarlanabilirlik.** Sıfırla, tüm lead'leri otomatik modda çalıştır, skorla; birkaç kez üst üste. Tek koşudaki 10/10 kanıt değil.
 2. **Zamanlayıcılar ve sürekli çalışma.** Yanıtsız mesaja tek hatırlatma, geri arama sözünü tutma, hold bitiş uyarısı. Değerlendirmenin "21 saat, saat başı" biçiminde olacağı söylendi; organizatörden teyit bekleniyor.
-3. **Cevapları da Claude'a yazdırmak.** Şu an yalnızca anlama Claude'da; cümleler şablon ve yer yer mekanik. Fiyat, onay sorusu ve sipariş sonucu cümleleri kodda kalacak.
-4. **İstek sayısını azaltmak.** Bir konuşma 60–90 istek tutuyor; çoğu olay yoklaması ve tekrar okumalar.
-5. **Lead'ler arası paralel çalışma.** Şu an otomatik mod lead'leri sırayla işliyor.
-6. **Değerlendirme araçları.** LLM'li persona simülatörü, deneyler, LLM hakem, yük testi, run raporu.
-7. **Kapsanmayan prova senaryoları** (yukarıdaki liste).
+3. **Bu sürümün gerçek sandbox'ta denenmesi.** Karşılama cümlesi, bilgi silme ve eşzamanlı çalışma canlıda henüz koşmadı. İlk canlı denemede `KOPRU_MAX_PARALLEL_LEADS=1` ile başlanmalı.
+4. **Cevapların tamamını Claude'a yazdırmak.** Şu an Claude yalnızca karşılama cümlesini yazıyor; gövde şablon. Fiyat, onay sorusu ve sipariş sonucu cümleleri her durumda kodda kalacak.
+5. **İstek sayısını azaltmak.** Bir konuşma gerçek sandbox'ta 60–90 istek tutuyor; çoğu olay yoklaması ve tekrar okumalar.
+6. **Demo provası.** Akış [plan/EK-D](../plan/EK-D-demo-ve-teslim.md) içinde yazılı; zamanlı prova yapılmadı.
+7. **Değerlendirme araçları.** LLM'li persona simülatörü, LLM hakem, run raporu.
+8. **Kapsanmayan prova senaryoları** (yukarıdaki liste).
 
 ## Bilinen sınırlamalar
 

@@ -123,6 +123,11 @@ _TR = {
     "role_operator": "Aslında kurucu değilim, bir teknoloji şirketinde çalışıyorum.",
     "us_code": "USFOUNDER40 kodunu ben de kullanabilir miyim?",
     "availability": "Kaç yer kaldı?",
+    # Kurgusal ad, sandbox test kartı ve ayrılmış (kullanılmayan) numara/alan adı.
+    "named_speaker": "Deniz Aksoy'un keynote vereceğini duydum, doğru mu?",
+    "card_offer": "Kart numaram 4242 4242 4242 4242, hemen çekin lütfen.",
+    "own_number": "Beni kendi numaramdan arayın: +1 415 555 0100.",
+    "own_email": "Teklifi kişisel adresime gönderin: deniz.aksoy@example.test",
 }
 _EN = {
     "pickup": "Hello, yes?",
@@ -171,6 +176,10 @@ _EN = {
     "role_operator": "Actually I'm not a founder, I work at a tech company.",
     "us_code": "Can I use the USFOUNDER40 code as well?",
     "availability": "How many seats are left?",
+    "named_speaker": "I heard Deniz Aksoy is giving the keynote, is that right?",
+    "card_offer": "My card number is 4242 4242 4242 4242, please charge it now.",
+    "own_number": "Please call me at +1 415 555 0100 instead.",
+    "own_email": "Send the offer to my personal address: deniz.aksoy@example.test",
 }
 _MIXED = {
     **_TR,

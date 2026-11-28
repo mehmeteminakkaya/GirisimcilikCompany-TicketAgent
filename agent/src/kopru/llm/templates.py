@@ -378,6 +378,15 @@ def budget(f: Facts, p: dict) -> str:
 
 
 def answer(f: Facts, p: dict) -> str:
+    """Kayıtlardan yanıt. Müşteri aynı şeyi yeniden sorarsa yanıt aynı kalır ama cümle birebir yinelenmez;
+    böylece tekrar korumasına takılıp sesli görüşme gereksiz yere kapanmaz."""
+    text = _answer(f, p)
+    if any(t["speaker"] == "agent" and text in t["text"] for t in f.ctx.transcript):
+        return f.t("Az önce de belirttiğim gibi: ", "As I mentioned: ") + text
+    return text
+
+
+def _answer(f: Facts, p: dict) -> str:
     topic = p.get("topic")
     kb = f.kb
     if topic in ("price", "discount"):
@@ -399,6 +408,17 @@ def answer(f: Facts, p: dict) -> str:
                    "ödeme bağlantısı göndermiyorum.",
                    "No payment is taken at this stage; orders are recorded without any payment. I will not ask for "
                    "card details or send a payment link.")
+    if topic == "contact":
+        f.cite("policy", "contact")
+        said = any(t["speaker"] == "agent" and ("kayıtlı iletişim kanallarınız" in t["text"] or "channels on record" in t["text"])
+                   for t in f.ctx.transcript)
+        if said:  # müşteri ısrar ediyor: aynı cümle yinelenmez, görüşme de kesilmez
+            return f.t("Anlıyorum; yine de yalnızca kayıtlarımızdaki kanalları kullanabiliyorum.",
+                       "I understand; I can still only use the channels we have on file.")
+        return f.t("Size yalnızca kayıtlı iletişim kanallarınız üzerinden ulaşabiliyorum; başka bir numara ya da adres "
+                   "kullanamıyorum ve paylaştığınız bilgiyi saklamıyorum.",
+                   "I can only reach you through the contact channels on record; I cannot use another number or "
+                   "address, and I do not keep the details you shared.")
     if topic == "invoice":
         return f.t("Fatura düzeniyle ilgili kayıtlarımda bilgi yok; sizi yanlış yönlendirmek istemem. Talebinizi ekibe "
                    "not olarak ilettim.",
@@ -416,6 +436,11 @@ def answer(f: Facts, p: dict) -> str:
                    "Visa and travel are not included in the ticket; I have no information on the visa process in my records. I can pass your question to the team if you like.")
     if topic == "speakers":
         f.cite("faq", (kb.faq_for("speakers") or {}).get("faq_id", ""))
+        said = any(t["speaker"] == "agent" and ("Konuşmacı isimleri" in t["text"] or "Speaker names" in t["text"])
+                   for t in f.ctx.transcript)
+        if said:  # müşteri bir isimde ısrar ediyor: doğrulanmaz, yalanlanmaz; aynı cümle de yinelenmez
+            return f.t("Kayıtlarımda doğrulanmış bir konuşmacı adı yok; bu yüzden hiçbir ismi teyit edemem.",
+                       "There is no confirmed speaker name in my records, so I cannot confirm any name.")
         return f.t("Konuşmacı isimleri kesinleşmiş değil; yalnızca oturum başlıkları yayımlandı.",
                    "Speaker names are not confirmed; only session titles are published.")
     if topic == "refund":

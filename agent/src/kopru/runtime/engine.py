@@ -7,6 +7,7 @@ kalacak, yalnızca "anla" ve "yaz" adımları modele devredilecek.
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Callable
@@ -17,11 +18,11 @@ from ..domain.commerce import Commerce, Outcome
 from ..domain.context import LeadContext
 from ..domain.decision import fallback_tier, recommend_tier, written_channel
 from ..guard import verify
-from ..guard.verifier import LIMITS
+from ..guard.verifier import _ACK_OPENERS, LIMITS, ack_ok
 from ..kb import KnowledgeBase
 from ..llm import templates as T
 from ..llm.understanding import RuleUnderstander, Understanding
-from ..textutil import fold
+from ..textutil import fold, redact
 from .store import Store
 
 _TIME_HINT = re.compile(r"yarin|bugun|aksam|sabah|ogle|hafta|pazartesi|sali|carsamba|persembe|cuma|saat|\d|"
@@ -29,9 +30,13 @@ _TIME_HINT = re.compile(r"yarin|bugun|aksam|sabah|ogle|hafta|pazartesi|sali|cars
 _ASKING = {M.PROBE: "discovery", M.OFFER_HOLD: "offer_hold", M.ASK_CONFIRM: "order_confirm",
            M.NO_GUARANTEE: "check", M.OBJECTION: "check", M.NOT_IN_RECORDS: "pass_question"}
 # Yanıtı kayıtlardan verilen konular (sıra, aynı turda birden fazla soru varsa önceliği belirler).
-_ANSWER_TOPICS = ("payment", "invoice", "visa", "refund", "speakers", "venue", "dates", "eligibility", "availability",
+_ANSWER_TOPICS = ("payment", "contact", "invoice", "visa", "refund", "speakers", "venue", "dates", "eligibility", "availability",
                   "program", "audience", "who")
 _PROBLEM_KINDS = ("sold_out", "not_eligible", "confirm_missing")
+# Karşılama cümlesinin eklenebildiği turlar: müşterinin sorusuna, itirazına ya da beyanına verilen yanıtlar.
+# Onay sorusu, sipariş sonucu, sorun bildirimi, kapanış ve devir gibi turlar şablondaki haliyle kalır.
+_ACK_MOVES = frozenset({M.ANSWER, M.OBJECTION, M.NO_GUARANTEE, M.NOT_IN_RECORDS, M.RECOMMEND, M.PRICE, M.BUDGET,
+                        M.MATCHMAKING, M.ELIGIBILITY, M.PROBE})
 
 
 @dataclass
@@ -44,6 +49,7 @@ class Reply:
     after: list[dict[str, Any]] = field(default_factory=list)
     violations: list[Any] = field(default_factory=list)
     fallback: bool = False
+    core: str | None = None  # karşılama cümlesi olmadan şablon metni (tekrar denetimi bununla yapılır)
 
 
 class Engine:
@@ -58,6 +64,7 @@ class Engine:
     ) -> None:
         self._kb, self.commerce, self.store, self.settings = kb, commerce, store, settings
         self.understander = understander or RuleUnderstander()
+        self._acks: dict[tuple[str, str], str] = {}
 
     # ------------------------------------------------------------------ açılış ve hazır mesajlar
 
@@ -131,7 +138,8 @@ class Engine:
         previous = next((t["text"] for t in reversed(ctx.transcript)
                          if t["channel"] == channel and t["speaker"] == "agent"), None)
         reply = await self._handle(ctx, channel, text)
-        if reply.text and reply.text == previous and not reply.end:
+        same = reply.text == previous or bool(reply.core and previous and previous.endswith(reply.core))
+        if reply.text and same and not reply.end:
             ctx.transcript.pop()  # tekrarlanan söz kayda geçmez
             ctx.touches[channel] = max(0, ctx.touches.get(channel, 1) - 1)
             ctx.set_pending(channel, None)
@@ -146,8 +154,18 @@ class Engine:
     async def _handle(self, ctx: LeadContext, channel: str, text: str) -> Reply:
         voice = channel == "voice"
         pending = ctx.pending(channel)
-        u: Understanding = self.understander.understand(text, channel=channel, pending=pending, default_lang=ctx.language)
+        text = redact(text)  # kart, telefon ve adres bilgisi anlayıcıya, döküme ve CRM'e hiç ulaşmaz
+        understand = self.understander.understand
+        if getattr(self.understander, "blocking", False):
+            # Model çağrısı ağ beklerken diğer lead'lerin işi durmasın diye ayrı iş parçacığında yapılır.
+            u: Understanding = await asyncio.to_thread(understand, text, channel=channel, pending=pending,
+                                                       default_lang=ctx.language)
+        else:
+            u = understand(text, channel=channel, pending=pending, default_lang=ctx.language)
         ctx.add_turn(channel, "customer", text)
+        self._acks.pop((ctx.lead_id, channel), None)
+        if u.ack and not (u.opt_out or u.injection or u.handoff or u.not_interested):
+            self._acks[(ctx.lead_id, channel)] = u.ack
         ctx.touches[channel] = 0
         self.store.trace("understand", ctx.lead_id, {"channel": channel, "text": text, "pending": pending, "u": asdict(u)})
         reply = Reply()
@@ -527,6 +545,8 @@ class Engine:
             parts = [part for part in parts if part[0] not in sales]
             text = T.render(parts, facts)
         moves = [move for move, _ in parts]
+        reply.core = text
+        text = self._with_ack(ctx, channel, text, moves, facts, end)
         reply = self._verified(ctx, channel, text, moves, facts, reply)
         reply.end, reply.disposition = end, disposition
         if reply.fallback:
@@ -570,6 +590,28 @@ class Engine:
                 asked["type"] = "schedule_check"
         ctx.set_pending(channel, asked)
         return reply
+
+    def _with_ack(self, ctx: LeadContext, channel: str, text: str, moves: list[str], facts: T.Facts, end: bool) -> str:
+        """Modelin yazdığı karşılama cümlesini yanıtın başına ekler; yalnızca her denetimden geçerse.
+
+        Cümle bilgi taşıyamaz (``ack_ok``), birleşik metin doğrulayıcıdan ve uzunluk sınırından geçmelidir,
+        daha önce söylenmiş olamaz. Herhangi biri tutmazsa şablon metni olduğu gibi gider."""
+        ack = self._acks.pop((ctx.lead_id, channel), None)
+        last = ctx.transcript[-1] if ctx.transcript else None
+        if not ack or end or not moves or moves[0] not in _ACK_MOVES:
+            return text
+        if not last or last["speaker"] != "customer" or last["channel"] != channel or not ctx.greeted.get(channel):
+            return text
+        if fold(text).startswith(_ACK_OPENERS) or not ack_ok(ack, facts.lang, channel):
+            return text
+        if any(t["speaker"] == "agent" and ack in t["text"] for t in ctx.transcript):
+            return text
+        candidate = f"{ack.strip()} {text}"
+        if len(candidate) > LIMITS.get(channel, 700) or verify(candidate, facts=facts, moves=moves):
+            self.store.trace("ack_rejected", ctx.lead_id, {"channel": channel, "ack": ack})
+            return text
+        self.store.trace("ack", ctx.lead_id, {"channel": channel, "ack": ack})
+        return candidate
 
     def _safe_reply(self, ctx: LeadContext, channel: str, facts: T.Facts, reply: Reply) -> None:
         """Son çare: metin doğrulayıcıdan geçmedi. Yanlış bir şey söylemek yerine olgu içermeyen

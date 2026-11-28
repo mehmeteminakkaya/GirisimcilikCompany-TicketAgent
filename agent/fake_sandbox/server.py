@@ -43,7 +43,7 @@ def _parse(ts: str) -> datetime:
 
 class FakeSandbox:
     def __init__(self, *, auto_apply_best_campaign: bool = False, dialect: str = "site") -> None:
-        if dialect not in dialects.DIALECTS:
+        if dialect not in dialects.KNOWN:
             raise ValueError(f"Bilinmeyen lehçe: {dialect!r}")
         self.auto_apply_best_campaign = auto_apply_best_campaign
         self.dialect = dialect

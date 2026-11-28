@@ -262,8 +262,24 @@ async def test_run_reset_starts_clean(fake: FakeSandbox, store: Store) -> None:
     assert_clean(store, fake)
 
 
-async def test_autopilot_over_all_leads(fake: FakeSandbox, store: Store) -> None:
-    agent = new_agent(fake, store, mode="autopilot")
+@pytest.mark.parametrize("parallel", [1, 4, 25])
+async def test_autopilot_over_all_leads(fake: FakeSandbox, store: Store, parallel: int) -> None:
+    """Tüm lead'ler sırayla da, aynı anda da işlense sonuç aynıdır: lead başına en çok bir sipariş, izinsiz temas yok."""
+    import random
+
+    import anyio
+
+    rng = random.Random(parallel)
+
+    async def jittered(request: httpx.Request) -> httpx.Response:
+        # Her istek rastgele kısa bir süre bekler: eşzamanlı lead'lerin istekleri gerçekten iç içe geçer.
+        await anyio.sleep(rng.random() * 0.002)
+        response = await fake.handle(request)
+        await anyio.sleep(rng.random() * 0.002)
+        return response
+
+    client = SandboxClient(Settings(), transport=httpx.MockTransport(jittered), sleep=_no_sleep)
+    agent = Agent(client, store, Settings(mode="autopilot", max_parallel_leads=parallel))
     report = await agent.run_all()
     assert report["skipped"]["lead_009"] == "opt_out"
     assert report["skipped"]["lead_010"] == "stage_booked" and report["skipped"]["lead_021"] == "stage_booked"

@@ -113,7 +113,7 @@ async def run(lead_id: str, scenario: str | None) -> None:
         print("uygunluk:", data.get("eligibility"), "| bastırma:", data.get("suppressed"), "| devir:", data.get("handoff"))
         for kind in ("verifier_block", "safe_fallback", "voice_failed", "voice_turn_failed", "voice_end_failed",
                      "crm_failed", "crm_field_rejected", "activity_failed", "BLOCKED_BY_SERVER", "contact_skipped",
-                     "repeat_avoided"):
+                     "repeat_avoided", "ack", "ack_rejected"):
             rows = store.traces(kind=kind)
             if rows:
                 print(f"iz[{kind}]:", json.dumps(rows, ensure_ascii=False)[:700])

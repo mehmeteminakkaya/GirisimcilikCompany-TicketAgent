@@ -60,6 +60,30 @@ _REASK = {
 }
 
 
+# Karşılama cümlesi (modelin yazdığı tek serbest metin) bilgi, söz ya da işlem iddiası taşıyamaz.
+_ACK_BANNED = (
+    "garanti", "guarantee", "promise", "soz ver", "dahil", "includ", "indirim", "discount", "ucretsiz", "free",
+    "bedava", "kesin", "definitely", "certain", "siparis", "order", "onay", "confirm", "approv", "odeme", "payment",
+    "ayir", "reserv", "iade", "refund", "hemen", "hurry", "insan", "human", "will ", "'ll", "going to", "ecek", "acak",
+    "pass", "kayit", "record", "http", "www", "@",
+)
+_ACK_OPENERS = ("anliyorum", "tesekkur", "i understand", "thank", "az once", "as i mentioned", "acik soy", "to be upfront",
+                "uzgunum", "i am sorry", "merhaba", "hello")
+
+
+def ack_ok(ack: str, lang: str, channel: str) -> bool:
+    """Modelin yazdığı karşılama cümlesi kullanılabilir mi? Kuşkuda reddedilir; reddedilen cümle hiç gönderilmez."""
+    ack = ack.strip()
+    folded = fold(ack)
+    if not 8 <= len(ack) <= 140 or len(sentences(ack)) != 1 or ack[-1] not in ".!":
+        return False
+    if any(ch.isdigit() for ch in ack) or "?" in ack or "\n" in ack or "$" in ack or _MARKUP.search(ack):
+        return False
+    if _CODE.search(ack) or any(b in folded for b in _ACK_BANNED):
+        return False
+    return detect_language(ack, lang) == lang
+
+
 @dataclass(frozen=True)
 class Violation:
     rule: str

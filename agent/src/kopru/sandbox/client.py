@@ -164,6 +164,7 @@ class SandboxClient:
         self.rate_headers: dict[str, str] = {}
         self.request_count = 0
         self.throttle_count = 0
+        self._run_id: str | None = None
         #: İş sürümü değişince çağrılır (bilgi bankasını yenilemek için).
         self.on_business_version_change: Callable[[str | None, str], None] | None = None
 
@@ -284,7 +285,9 @@ class SandboxClient:
         return await self._get("me")
 
     async def run_current(self) -> dict[str, Any]:
-        return await self._get("runs/current")
+        run = await self._get("runs/current")
+        self._run_id = run.get("run_id") or self._run_id
+        return run
 
     async def run_state(self, run_id: str) -> dict[str, Any]:
         return await self._get(f"runs/{run_id}/state")
@@ -322,12 +325,39 @@ class SandboxClient:
 
     # ------------------------------------------------------------------ CRM
 
+    async def _state_leads(self) -> dict[str, dict[str, Any]]:
+        """Run durumundaki lead özetleri (aşama ve izinler). Lead kaydı bu alanları taşımadığında kullanılır.
+
+        Gerçek sandbox 28 Kasım 2026 akşamından itibaren lead kaydında izinleri ve aşamayı döndürmüyor;
+        ikisi de yalnızca ``/runs/{run_id}/state`` yanıtında. Durum okunamazsa boş döner: izin bilgisi
+        olmayan lead'e temas edilmez (temkinli taraf)."""
+        try:
+            if not self._run_id:
+                await self.run_current()
+            state = await self.run_state(self._run_id or "")
+        except (SandboxError, SandboxUnavailable):
+            return {}
+        return {str(x.get("lead_id") or x.get("id")): x for x in state.get("leads", []) if isinstance(x, dict)}
+
+    @staticmethod
+    def _with_state(raw: dict[str, Any], extra: dict[str, Any] | None) -> dict[str, Any]:
+        if not extra:
+            return raw
+        return {**raw, **{k: extra[k] for k in ("deal_stage", "permissions") if raw.get(k) is None and k in extra}}
+
     async def leads(self, **filters: Any) -> list[dict[str, Any]]:
-        return [normalize.lead(x) for x in await self._list_all("leads", **filters)]
+        raws = await self._list_all("leads", **filters)
+        if any("permissions" not in x for x in raws):
+            extra = await self._state_leads()
+            raws = [self._with_state(x, extra.get(str(x.get("lead_id") or x.get("id")))) for x in raws]
+        return [normalize.lead(x) for x in raws]
 
     async def lead(self, lead_id: str) -> Resp:
         resp = await self._request("GET", f"leads/{lead_id}")
-        return Resp(normalize.lead(resp.data), resp.status, resp.headers)
+        raw = resp.data
+        if isinstance(raw, dict) and "permissions" not in raw:
+            raw = self._with_state(raw, (await self._state_leads()).get(lead_id))
+        return Resp(normalize.lead(raw), resp.status, resp.headers)
 
     async def lead_timeline(self, lead_id: str) -> list[dict[str, Any]]:
         return await self._list_all(f"leads/{lead_id}/timeline")

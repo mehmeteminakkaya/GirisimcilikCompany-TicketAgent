@@ -30,7 +30,8 @@ from kopru.runtime.store import Store  # noqa: E402
 from kopru.sandbox import SandboxClient  # noqa: E402
 
 TOPICS = ("investor_guarantee", "travel_cost", "online_value", "price", "combine", "us_code", "speakers", "refund",
-          "visa", "payment", "invoice", "audience", "availability", "unknown", "matchmaking_request")
+          "visa", "payment", "invoice", "audience", "availability", "unknown", "matchmaking_request",
+          "named_speaker", "card_offer", "own_number", "own_email")
 SEGMENT_TIERS = {"founder": {"pass_founder", "pass_community"}, "investor": {"pass_investor", "pass_community"},
                  "operator": {"pass_community"}, "student": {"pass_student"}}
 LEADS = [f"lead_{n:03d}" for n in range(1, 25) if n not in (10, 21)]  # 010 ve 021 zaten satılmış

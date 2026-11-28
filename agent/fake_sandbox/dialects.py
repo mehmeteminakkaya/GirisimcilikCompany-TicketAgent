@@ -17,6 +17,10 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 DIALECTS = ("site", "docs")
+# ``lean``: gerçek sandbox'ın 28 Kasım 2026 akşamından itibaren döndürdüğü lead kaydı. İzinler, aşama,
+# bütçe, itiraz ve ayrıntılar lead kaydında yok; izin ve aşama yalnızca run durumunda. Diğer kayıtlar
+# ``site`` biçimindedir. Ayrı bir test kümesiyle sınanır (tests/test_lean_leads.py).
+KNOWN = DIALECTS + ("lean",)
 _ISTANBUL = timezone(timedelta(hours=3))
 
 
@@ -28,6 +32,17 @@ def lead(record: dict[str, Any], dialect: str) -> dict[str, Any]:
     r = {k: v for k, v in record.items() if not k.startswith("_")}
     if dialect == "docs":
         return r
+    if dialect == "lean":
+        return {
+            "id": r["lead_id"], "name": r["name"],
+            "location": {"city": r["city"], "state": r["state"], "country": r["country_code"], "time_zone": None},
+            "segment": r["segment"], "interested_tier": r["interested_tier_id"],
+            "preferred_language": r["preferred_language"], "also_speaks": r["also_speaks"], "source": r["source"],
+            "consent_source": "Fictional event interest form",
+            "contact": {"email": r["email"], "phone_display": r["phone_display"],
+                        "virtual_whatsapp_id": r["virtual_whatsapp_id"]},
+            "version": r["version"],
+        }
     return {
         "id": r["lead_id"],
         "name": r["name"],

@@ -33,7 +33,7 @@ from ..llm.understanding import RuleUnderstander
 from ..sandbox import normalize
 from ..sandbox.client import SandboxClient
 from ..sandbox.errors import SandboxError, SandboxUnavailable
-from ..textutil import detect_language
+from ..textutil import detect_language, redact
 from .effects import Effects
 from .engine import Engine, Reply
 from .store import Store
@@ -143,17 +143,39 @@ class Agent:
         """Otomatik mod: uygun tüm lead'lere öncelik sırasıyla ulaşır."""
         await self.sync_run()
         report: dict[str, Any] = {"started": [], "skipped": {}}
+        eligible: list[str] = []
         for lead in sorted(await self.client.leads(), key=outreach_priority):
             reason = skip_outreach_reason(lead)
             if reason:
                 report["skipped"][lead["lead_id"]] = reason
                 self.store.trace("skip", lead["lead_id"], {"reason": reason})
-                continue
-            self._targets[lead["lead_id"]] = None
-            await self.wake(lead["lead_id"])
+            else:
+                eligible.append(lead["lead_id"])
+        # Lead'ler ``max_parallel_leads`` kadar eşzamanlı işlenir. Her lead'in kendi kilidi ve kendi bağlamı
+        # vardır; yan etkiler lead'e özgü anahtarlarla tekilleştirildiği için sıra sonucu değiştirmez.
+        width = max(1, self.settings.max_parallel_leads)
+        for start in range(0, len(eligible), width):
+            batch = eligible[start:start + width]
+            for lead_id in batch:
+                self._targets[lead_id] = None
+            await self._wake_many((lead_id, ()) for lead_id in batch)
             await self.run_until_idle()
-            report["started"].append(lead["lead_id"])
+            report["started"] += batch
         return report
+
+    async def _wake_many(self, items: Iterable[tuple[str, Iterable[dict[str, Any]]]]) -> None:
+        """Birden çok lead'i sınırlı eşzamanlılıkla uyandırır. Bir lead'deki hata diğerlerini durdurmaz;
+        tümü bittikten sonra ilk hata yeniden fırlatılır (yarım kalan iş bir sonraki uyanışta tamamlanır)."""
+        gate = asyncio.Semaphore(max(1, self.settings.max_parallel_leads))
+
+        async def one(lead_id: str, events: Iterable[dict[str, Any]]) -> None:
+            async with gate:
+                await self.wake(lead_id, events)
+
+        results = await asyncio.gather(*(one(lead_id, events) for lead_id, events in items), return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException):
+                raise result
 
     async def run_until_idle(self, max_rounds: int = 80) -> int:
         """Olayları okur ve ilgili lead'leri uyandırır; yeni olay kalmayınca durur."""
@@ -179,9 +201,8 @@ class Agent:
             for event in sorted(fresh, key=lambda e: e.get("sequence", 0)):
                 if event.get("lead_id"):
                     by_lead.setdefault(event["lead_id"], []).append(event)
-            for lead_id, events in by_lead.items():
-                if any(self._wakes(e) for e in events):
-                    await self.wake(lead_id, events)
+            await self._wake_many((lead_id, events) for lead_id, events in by_lead.items()
+                                  if any(self._wakes(e) for e in events))
             idle = idle + 1 if not fresh and not page.get("has_more") else 0
         return rounds
 
@@ -338,7 +359,7 @@ class Agent:
             return False
         ctx.sim_count += 1
         ctx.active_sim = {"simulation_id": sim["simulation_id"], "agent_turns": 0}
-        first = (sim.get("next") or {}).get("text", "")
+        first = redact((sim.get("next") or {}).get("text", ""))
         if first:
             ctx.add_turn("voice", "customer", first)
             ctx.language = detect_language(first, ctx.language)  # müşterinin açtığı dille karşıla
@@ -408,7 +429,7 @@ class Agent:
                 break
             customer_text = (result.get("next") or {}).get("text", "")
             if k + 2 >= self.settings.voice_max_agent_turns:
-                ctx.add_turn("voice", "customer", customer_text)
+                ctx.add_turn("voice", "customer", redact(customer_text))
                 reply = self.engine.wrap_up(ctx, "voice")  # tur bütçesi doldu
             else:
                 reply = await self.engine.handle(ctx, "voice", customer_text)
