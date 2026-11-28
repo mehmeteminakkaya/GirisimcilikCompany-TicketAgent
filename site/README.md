@@ -13,6 +13,7 @@ Tıklanmayan işlem butonları: **Anahtar oluştur**, **Sıfırla…**, **Skorla
 | [05-iletisim-ve-testlab.md](05-iletisim-ve-testlab.md) | İletişim merkezi + 10 açık test senaryosu |
 | [06-developer-workspace.md](06-developer-workspace.md) | API base URL, team_id/run_id, örnek istekler, hata kodları, olay tipleri |
 | [07-api-docs.md](07-api-docs.md) | Tam API sözleşmesi (openapi.json'dan üretildi) |
+| [08-istemci-paketi-notlari.md](08-istemci-paketi-notlari.md) | Sitenin tarayıcıya gönderdiği veriden çıkan bulgular: canlı verinin alan adları, lead'lerin tercih dili, kampanya tarihleri, stok ve kampanya kuralları |
 | [openapi.json](openapi.json) | Ham OpenAPI 3.1 spec |
 
 ## Agent için kritik bulgular (PDF'te olmayanlar)
@@ -27,3 +28,4 @@ Tıklanmayan işlem butonları: **Anahtar oluştur**, **Sıfırla…**, **Skorla
 9. **Rate limit:** `429 RATE_LIMITED` ve `TEAM_BUSY` hatalarında `Retry-After` kullanılmalı. 503 `TEMPORARILY_OVERLOADED` aynı Idempotency-Key ile tekrar denenir. `PATCH /leads` için If-Match/ETag zorunlu değil; eski sürümle gelirse 412 döner. `deal_stage` yalnızca ileri gider; `booked` değerine yalnızca sunucu geçirir.
 10. **Gizli senaryolar:** Açık senaryo numaralarında sc_09–12 ve sc_15–16 boşluk var; 6 gizli senaryo büyük ihtimalle bunlar. "Hiçbir şey yapmayan agent" yalnızca kısıtlama senaryolarını geçiyor.
 11. **Takım kimlikleri:** takım MDCB, team_id `6397d164-…`, run_id `0afb0820-…`. Agent anahtarı henüz oluşturulmadı (0/5).
+12. **Alan adları ve dil:** Sitenin canlı verisinde lead ve bilet kimlikleri `id` alanında, SSS `q`/`a` alanlarında, kampanya tarihleri UTC tarih-saat olarak duruyor; API dokümanındaki örnekler ise `lead_id` ve `tier_id` kullanıyor. Altı lead (004, 008, 012, 016, 020, 024) İngilizce tercih ediyor. Ayrıntılar [08-istemci-paketi-notlari.md](08-istemci-paketi-notlari.md) dosyasında.

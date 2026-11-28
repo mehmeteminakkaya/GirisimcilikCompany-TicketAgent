@@ -11,13 +11,23 @@ Hackathon için outbound AI satış agent'ı. Agent, sanal sandbox'ta (ses simü
 | [`Global Connect — Hackathon Case (1).pdf`](<Global Connect — Hackathon Case (1).pdf>) | Organizatörün case brief'i |
 | [`site/`](site/README.md) | Hackathon sitesinin (hackathon.girisimciler.co) tam kopyası: kurallar, biletler, kampanyalar, 24 CRM lead'i, test senaryoları, **API sözleşmesi** (`openapi.json` + okunur özet). Başlangıç için [site/README.md](site/README.md) dosyasındaki "kritik bulgular" bölümünü okuyun. |
 | [`playbook/kitap-notlari.md`](playbook/kitap-notlari.md) | 12 satış, psikoloji ve sistem kitabından çıkarılan 20 maddelik agent kural seti ve kitap kitap notlar |
-| [`plan/PLAN.md`](plan/PLAN.md) | Uygulama planı: mimari, modüller, fazlar, test planı, açık sorular |
+| [`plan/PLAN.md`](plan/PLAN.md) | Ana plan (v2): kazanma tezi, mimari, fazlar, iş paylaşımı, riskler. Dört eki var: [API akışları](plan/EK-A-api-akislari.md), [konuşma tasarımı](plan/EK-B-konusma-tasarimi.md), [test ve değerlendirme](plan/EK-C-test-ve-degerlendirme.md), [demo ve teslim](plan/EK-D-demo-ve-teslim.md) |
+| [`agent/`](agent/README.md) | Ajanın kodu ("Köprü"), sandbox'ın sahte kopyası ve testler. Tamamı çevrimdışı çalışır. |
+| [`docs/DURUM.md`](docs/DURUM.md) | Güncel durum: neler çalışıyor, neler bekliyor, hangi varsayımlar keşifte doğrulanacak |
 
 ## Notlarda kullanılan kitaplar
 Kitapların PDF'leri telif hakkı nedeniyle bu repoda yok; çıkarımlar `playbook/` altında.
 
 SPIN Selling (Rackham) · Gap Selling (Keenan) · The Culture Map (Meyer) · Never Split the Difference (Voss) · The Challenger Sale (Dixon & Adamson) · Fanatical Prospecting (Blount) · Pre-Suasion (Cialdini) · Thinking, Fast and Slow (Kahneman) · Made to Stick (Heath & Heath) · Conversational Design (Hall) · Designing Data-Intensive Applications (Kleppmann) · Release It! (Nygard)
 
-## Kurulum (kod gelince)
-- `.env` dosyasına `SANDBOX_API_KEY` ve `ANTHROPIC_API_KEY` yazılır. `.env` asla commit'lenmez.
-- API base: `https://hackathon.girisimciler.co/api/v1`
+## Hızlı başlangıç (çevrimdışı)
+
+Python 3.11 veya üstü, `httpx` ve `pytest` yeterli. Aşağıdaki komutlar gerçek sandbox'a hiçbir istek atmaz.
+
+```powershell
+cd agent
+python -m pytest
+python evals/transcript.py lead_014 objections=investor_guarantee,travel_cost buy_channel=whatsapp wants_email_program=1
+```
+
+Gerçek sandbox'a bağlanmak kod düzeyinde kilitlidir. Kilidin nasıl açılacağı [agent/.env.example](agent/.env.example) dosyasında; anahtarlar yalnızca `.env` dosyasına yazılır ve asla commit'lenmez.

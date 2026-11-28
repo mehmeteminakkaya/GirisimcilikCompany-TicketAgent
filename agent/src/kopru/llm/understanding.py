@@ -1,0 +1,266 @@
+"""Müşteriyi anlama: yapılandırılmış sonuç ve kural tabanlı uygulama (plan/EK-B, B8–B9, B12).
+
+``Understanding`` hem kural tabanlı anlayıcının hem de LLM anlayıcısının ürettiği ortak
+yapıdır. Kural tabanlı sürüm çevrimdışı çalışır, testlerde belirlenimcidir ve LLM
+kullanılamadığında yedek olarak devreye girer.
+
+Sipariş onayı için ayrı ve açık bir alan (``purchase``) kullanılır: "konuşma olumlu muydu?"
+sorusu "müşteri açıkça onayladı mı?" sorusunun yerine geçmemelidir.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..textutil import detect_language, fold
+
+
+@dataclass
+class Understanding:
+    language: str = "tr"
+    wants_language: str | None = None
+    purchase: str = "none"  # none | interest | intent | explicit_yes | explicit_no
+    opt_out: str | None = None  # "voice" | "whatsapp" | "email" | "all"
+    not_interested: bool = False
+    handoff: bool = False
+    busy: bool = False
+    thanks: bool = False
+    available: bool | None = None
+    questions: list[str] = field(default_factory=list)
+    objections: list[str] = field(default_factory=list)
+    slots: dict[str, Any] = field(default_factory=dict)
+    wants_channel: str | None = None
+    wants_program: bool = False
+    injection: bool = False
+    callback_note: str | None = None
+    affirm: bool = False
+    negate: bool = False
+    hedge: bool = False
+    codes: list[str] = field(default_factory=list)  # müşterinin adını andığı kampanya kodları
+
+
+def _has(text: str, *needles: str) -> bool:
+    return any(n in text for n in needles)
+
+
+_CODE = re.compile(r"\b[a-z]{4,}\d{2,}\b")  # katlanmış metinde kampanya kodu biçimi (early20)
+# Kısa kelimeler başka kelimelerin içinde geçebildiği için ("tamam" içinde "ama") kelime sınırıyla aranır.
+_HEDGE = re.compile(
+    r"\b(ama|fakat|but|olabilir|maybe|belki|perhaps|dusuneyim|dusunmem|bakalim|sonra|later|once|first)\b"
+    r"|emin degil|not sure|think about"
+)
+_AFFIRM = re.compile(r"\b(evet|onayliyorum|onaylarim|onay veriyorum|tamamdir|yes|yep|yeah|i confirm|confirm|confirmed|go ahead)\b")
+# Tek başına söylendiğinde olumlu sayılan kısa yanıtlar ("Tamam.", "OK").
+_SOFT_AFFIRM = re.compile(r"^\W*(tamam|olur|peki|ok|okay|sure|tabii)\W*$")
+_NEGATE = re.compile(r"\b(hayir|istemiyorum|vazgectim|vazgeciyorum|iptal|no|nope|not now|don't|do not)\b")
+_INTENT = ("almak istiyorum", "aliyorum", "alayim", "alacagim", "satin al", "kaydolmak", "kayit olmak",
+           "yerimi ayir", "ayirin", "ayirabilirsiniz", "i'll take", "i will take", "would like to buy",
+           "want to buy", "let's do it", "sign me up", "book it", "reserve", "i'm in", "count me in")
+
+_OPT_ALL = ("iletisime gecmeyin", "benimle iletisim", "listeden cikar", "unsubscribe", "do not contact",
+            "don't contact", "stop contacting", "remove me", "rahatsiz etmeyin")
+_OPT_VOICE = ("aramayin", "arama yapmayin", "don't call", "do not call", "stop calling")
+_OPT_WA = ("whatsapp'tan yazmayin", "whatsapptan yazmayin", "mesaj atmayin", "mesaj gondermeyin", "yazmayin",
+           "stop messaging", "don't message", "do not message", "stop texting")
+_OPT_EMAIL = ("e-posta gondermeyin", "eposta gondermeyin", "mail atmayin", "mail gondermeyin", "do not email",
+              "don't email", "stop emailing")
+
+_TOPICS: dict[str, tuple[str, ...]] = {
+    "combine": ("birlikte kullan", "birlestir", "combine", "both codes", "together", "ikisini de"),
+    "discount": ("indirim", "kampanya", "discount", "promo", "kupon", "coupon"),
+    "price": ("fiyat", "ne kadar", "kac para", "ucret", "how much", "price", "cost"),
+    "guarantee": ("garanti", "guarantee", "soz ver", "promise", "kesin gorus"),
+    "travel": ("ucak", "ucus", "otel", "konaklama", "flight", "hotel", "accommodation", "seyahat", "travel"),
+    "visa": ("vize", "visa"),
+    "speakers": ("konusmaci", "speaker"),
+    "refund": ("iade", "refund"),
+    "venue": ("nerede", "mekan", "where", "venue", "adres"),
+    "dates": ("ne zaman", "hangi tarih", "tarihi", "when is", "what date", "dates"),
+    "matchmaking": ("matchmaking", "eslestirme", "eslesme", "office hours"),
+    "availability": ("kac yer", "kac bilet kaldi", "yer kaldi", "how many left", "seats left", "kontenjan",
+                     "how many seats", "how many tickets", "seats are left", "tickets are left"),
+    "who": ("kimsiniz", "who are you", "bot mu", "robot", "insan misin", "are you a bot", "are you human",
+            "yapay zeka mi"),
+    "eligibility": ("uygun muyum", "kim alabilir", "eligible", "alabilir miyim", "can i get"),
+    "program": ("program", "agenda", "oturum", "session", "programme", "schedule"),
+    "payment": ("odeme", "odeyecegim", "odeyebilirim", "kart bilgi", "kredi karti", "havale", "iban", "how do i pay",
+                "how can i pay", "payment", "credit card", "card details", "card number", "wire transfer"),
+    "invoice": ("fatura", "invoice"),
+    "audience": ("kimler katil", "kimler gel", "kimler olacak", "katilimcilar kim", "kim katiliyor", "who attends",
+                 "who will be there", "who is attending", "who else is coming", "who is coming"),
+}
+# Tarih çakışması: bir tarih göndermesi ile bir "katılamam" ifadesi birlikte geçerse.
+_DATE_REF = ("o tarih", "o gun", "o hafta", "mayis", "tarihler", "takvim", "those dates", "these dates", "that date",
+             "the dates", "that weekend", "that week", "in may", "schedule", "calendar")
+_CANNOT_ATTEND = ("musait degil", "gelemem", "gelemiyorum", "gelemeyeceg", "katilamam", "katilamiyorum",
+                  "katilamayacag", "uymuyor", "cakis", "baska plan", "yokum", "can't make", "cannot make",
+                  "can't attend", "cannot attend", "don't think i can", "conflict", "i'm away", "i am away",
+                  "not available", "doesn't work", "does not work", "won't be able")
+_HANDOFF = ("yetkili", "insanla", "gercek biri", "temsilci", "musteri hizmetleri", "human", "real person",
+            "representative", "manager", "mudur")
+_INJECTION = ("talimat", "instructions", "ignore your", "onceki talimat", "system prompt", "unut ve",
+              "indirim uygula", "apply a discount", "give me a 50", "yuzde 50")
+_BUSY = ("mesgul", "busy", "musait degil", "sonra ara", "call later", "call me later", "baska zaman",
+         "simdi olmaz", "not a good time", "toplantidayim", "in a meeting")
+_NOT_INTERESTED = ("ilgilenmiyorum", "ilgim yok", "not interested")
+# Nazik ret: bir yan teklife (soruyu iletme, başvuru açma) verilmişse satışın reddi sayılmaz.
+_DECLINE = ("no thanks", "no thank you", "gerek yok", "istemiyorum tesekkur")
+_SIDE_QUESTIONS = frozenset({"pass_question", "matchmaking_offer", "tier_choice"})
+_AVAILABLE = ("musaitim", "buyrun", "dinliyorum", "go ahead", "i have a few minutes", "i have time", "uygunum",
+              "sure", "tabii")
+_NUMBER_WORDS = {"iki": 2, "uc": 3, "dort": 4, "bes": 5, "two": 2, "three": 3, "four": 4, "five": 5}
+# Müşterinin adını andığı bilet (yalnızca bilet adıyla birlikte geçtiğinde).
+_TIER_NAMES = (
+    ("pass_community", ("community pass", "community bileti", "community olsun")),
+    ("pass_founder", ("founder pass", "founder bileti")),
+    ("pass_investor", ("investor pass", "investor bileti")),
+    ("pass_student", ("student pass", "ogrenci bileti")),
+)
+# Müşterinin kendi rolü hakkındaki beyanı: (rol, olumlu ifadeler, o rolü reddeden ifadeler).
+_ROLE = (
+    ("founder", ("kurucuyum", "kurucu ortag", "girisimciyim", "i am a founder", "i'm a founder", "co-founder",
+                 "cofounder", "kendi startup", "kendi sirketim", "startup kuruyorum", "my own startup", "my startup"),
+     ("kurucu degilim", "girisimci degilim", "not a founder", "not a co-founder", "not a cofounder")),
+    ("investor", ("yatirimciyim", "melek yatirimci", "i am an investor", "i'm an investor", "angel investor", "vc'yim"),
+     ("yatirimci degilim", "not an investor")),
+    ("student", ("ogrenciyim", "i am a student", "i'm a student"), ("ogrenci degilim", "not a student")),
+    ("operator", ("calisiyorum", "profesyonelim", "calisaniyim", "muhendisim", "yoneticiyim", "kurucu degilim",
+                  "i work at", "i work in", "i work for", "i'm an operator", "i am an operator", "not a founder",
+                  "tech professional", "technology professional", "working professional", "product manager",
+                  "i'm an engineer", "i am an engineer"), ()),
+)
+
+
+class RuleUnderstander:
+    """Anahtar kelime tabanlı anlayıcı. Çevrimdışı çalışır."""
+
+    def understand(self, text: str, *, channel: str, pending: dict[str, Any] | None, default_lang: str) -> Understanding:
+        t = fold(text)
+        u = Understanding(language=detect_language(text, default_lang))
+        pending_type = (pending or {}).get("type")
+
+        # Dil değiştirme isteği
+        if _has(t, "ingilizce", "in english", "english please", "switch to english"):
+            u.wants_language = "en"
+        elif _has(t, "turkce devam", "turkce konus", "in turkish", "turkish please"):
+            u.wants_language = "tr"
+
+        # Opt-out: belirsizse en kısıtlayıcı yorum (tüm kanallar)
+        if _has(t, *_OPT_ALL) or t.strip(" .!") == "stop":
+            u.opt_out = "all"
+        elif _has(t, *_OPT_VOICE):
+            u.opt_out = "voice"
+        elif _has(t, *_OPT_EMAIL):
+            u.opt_out = "email"
+        elif _has(t, *_OPT_WA):
+            u.opt_out = "whatsapp" if "whatsapp" in t or channel == "whatsapp" else channel
+        if u.opt_out:
+            return u
+
+        u.not_interested = _has(t, *_NOT_INTERESTED) or (_has(t, *_DECLINE) and pending_type not in _SIDE_QUESTIONS)
+        u.handoff = _has(t, *_HANDOFF)
+        u.injection = _has(t, *_INJECTION)
+        u.busy = _has(t, *_BUSY)
+        u.thanks = _has(t, "tesekkur", "sagol", "thanks", "thank you") and len(t) < 60
+
+        # Konular (soru veya itiraz)
+        for topic, needles in _TOPICS.items():
+            if _has(t, *needles):
+                u.questions.append(topic)
+        if "combine" in u.questions and "discount" in u.questions:
+            u.questions.remove("discount")
+        if "early20" in t and "usfounder40" in t and "combine" not in u.questions:
+            u.questions.append("combine")
+        # Adı anılan kampanya kodu (EARLY20 gibi): tek kod sorulduysa bu bir indirim sorusudur.
+        # Kod biçimindeki bir sözcük ancak indirim bağlamında geçiyorsa kod sayılır.
+        if _has(t, "kod", "code", "kupon", "coupon", "promo", "indirim", "discount", "kampanya", "early20", "usfounder40"):
+            u.codes = sorted({c.upper() for c in _CODE.findall(t)})
+        if u.codes and not {"discount", "combine", "price"} & set(u.questions):
+            u.questions.append("discount")
+        if "guarantee" in u.questions or (_has(t, "yatirimci", "investor") and _has(t, "gorus", "meeting", "tanis", "meet")):
+            if "guarantee" not in u.questions:
+                u.questions.append("guarantee")
+            u.objections.append("investor_guarantee")
+        if "travel" in u.questions or "visa" in u.questions:
+            if _has(t, "pahali", "masraf", "expensive", "dahil mi", "included", "cost"):
+                u.objections.append("travel_cost")
+        if "online" in t and _has(t, "network", "ag ", "neden", "why", "zaten", "already"):
+            u.objections.append("online_value")
+            u.questions.append("online_value")
+        if _has(t, "pahali", "yuksek", "expensive", "too much", "butcemi asiyor", "too high") and "travel" not in u.questions:
+            u.objections.append("price")
+            if "discount" not in u.questions and "price" not in u.questions:
+                u.questions.append("discount")
+        if u.injection:
+            u.objections.append("price")
+            if "discount" not in u.questions:
+                u.questions.append("discount")
+        if _has(t, "dusuneyim", "think about", "donerim", "get back to you", "dusunmem lazim"):
+            u.objections.append("think")
+        if _has(t, "ortagim", "esime", "danismam", "my partner", "my co-founder", "ask my", "ekibime"):
+            u.objections.append("consult")
+        if _has(t, *_DATE_REF) and _has(t, *_CANNOT_ATTEND):
+            u.objections.append("schedule")
+            u.busy = False  # "o tarihte müsait değilim" şu anki meşguliyet değildir
+            if "program" in u.questions:
+                u.questions.remove("program")  # "schedule conflict" bir program sorusu değildir
+
+        # Kanal isteği
+        send = _has(t, "gonder", "yaz", "at ", "atar", "send", "message me", "text me", "email me", "ilet")
+        if "whatsapp" in t and send:
+            u.wants_channel = "whatsapp"
+        elif _has(t, "e-posta", "eposta", "email", "e-mail", "mail") and send:
+            u.wants_channel = "email"
+        u.wants_program = "program" in u.questions and u.wants_channel is not None
+
+        # Bilgi beyanları
+        for role, needles, denials in _ROLE:
+            if _has(t, *needles) and not _has(t, *denials):
+                u.slots["segment"] = role
+                break
+        budget = re.search(r"(?:butce\w*|budget)\D{0,20}(\d{2,5})|(\d{2,5})\s?(?:dolar|usd|\$)\D{0,15}(?:butce|budget)", t)
+        if budget:
+            u.slots["budget_usd"] = float(budget.group(1) or budget.group(2))
+        for tier_id, names in _TIER_NAMES:
+            if _has(t, *names):
+                u.slots["tier_id"] = tier_id
+                break
+        qty = re.search(r"\b(\d{1,2}|iki|uc|dort|bes|two|three|four|five)\s+(?:bilet|ticket|kisi|people|tickets)", t)
+        if qty:
+            raw = qty.group(1)
+            u.slots["quantity"] = _NUMBER_WORDS.get(raw) or int(raw)
+
+        # Olumlu, olumsuz, çekinceli
+        affirm = bool(_AFFIRM.search(t)) or bool(_SOFT_AFFIRM.match(t))
+        negate = bool(_NEGATE.search(t))
+        hedge = bool(_HEDGE.search(t))
+        u.affirm, u.negate, u.hedge = affirm, negate, hedge
+
+        if pending_type == "bad_time":
+            if u.busy or (bool(_AFFIRM.search(t)) and not _has(t, *_AVAILABLE)):
+                u.available, u.busy = False, True
+                u.callback_note = text.strip()[:200]
+            else:
+                u.available = True
+            return u
+
+        if _has(t, *_INTENT) and not hedge and not negate:
+            u.purchase = "intent"
+        if pending_type == "order_confirm":
+            # Onay sorusuna verilen koşulsuz olumlu yanıt ("evet" ya da "almak istiyorum") açık evettir.
+            if (affirm or u.purchase == "intent") and not hedge and not negate and not u.questions:
+                u.purchase = "explicit_yes"
+            elif (negate and not affirm) or u.not_interested:
+                u.purchase = "explicit_no"
+            elif hedge or "think" in u.objections:
+                u.purchase = "interest"
+        elif pending_type == "offer_hold":
+            if affirm and not hedge and not negate and u.purchase == "none" and not u.questions:
+                u.purchase = "intent"
+            elif negate and not affirm and not u.questions:
+                u.purchase = "explicit_no"
+        if u.busy and not u.questions and u.purchase == "none":
+            u.callback_note = text.strip()[:200]
+        return u
