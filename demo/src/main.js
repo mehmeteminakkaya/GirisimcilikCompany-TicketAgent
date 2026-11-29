@@ -25,7 +25,7 @@ let live = false, booted = false;
 const wakeAgent = () => { if (!booted) { booted = true; boot(); } };
 const line = (i) => document.querySelectorAll(".lines p").forEach((e) => e.classList.toggle("on", +e.dataset.s === i));
 const intro = createIntro(stage, {
-  onstop: (i) => { line(i); $(".cue").classList.add("on"); if (i === LIVE - 1) warm(); },
+  onstop: (i) => { line(i); $(".cue").classList.toggle("on", i === 0); if (i === LIVE - 1) warm(); },
   onleave: () => { line(-1); $(".cue").classList.remove("on"); },
   // Ajan, video indikten sonra yüklenir: açılışta ikisi bant genişliği ve işlemci için yarışmasın.
   onload: (p) => { $(".ld i").style.transform = `scaleX(${p})`; if (p >= 1) { $(".ld").classList.add("off"); setTimeout(wakeAgent, 200); } },

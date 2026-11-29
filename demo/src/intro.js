@@ -7,13 +7,13 @@ export function createIntro(stage, { onstop, onleave, onload }) {
   stage.insertAdjacentHTML("afterbegin", '<video class="film" muted playsinline preload="auto" disableremoteplayback></video><img class="still" alt="" />');
   const v = stage.querySelector("video.film"), still = stage.querySelector("img.still");
   v.muted = true;
-  let at = 0, goal = 0, moving = false, ready = false, kind = "", token = 0, stills = [];
+  let at = 0, goal = 0, moving = false, ready = false, failed = false, kind = "", token = 0, stills = [], wait = 0;
   const time = (i) => (STOPS[i] + 0.5) / FPS;
 
   function load() {
     const k = stage.clientWidth < stage.clientHeight ? "dik" : "yatay";
     if (k === kind) return;
-    kind = k; ready = false;
+    kind = k; ready = false; failed = false;
     stills = STOPS.map((_, i) => { const m = new Image(); m.src = `video/${k}-${i}.jpg`; return m; });
     show(Math.min(at, LIVE - 1));
     const mine = k;
@@ -25,6 +25,7 @@ export function createIntro(stage, { onstop, onleave, onload }) {
     }).catch(() => `video/${k}.mp4`).then((src) => {
       if (mine !== kind) return;
       v.onloadeddata = () => { ready = true; v.currentTime = time(Math.min(at, LIVE - 1)); onload(1); if (goal !== at) run(); };
+      v.onerror = () => { failed = true; ready = false; moving = false; onload(1); if (goal > at) jump(goal); };
       v.src = src; v.load();
     });
   }
@@ -36,7 +37,9 @@ export function createIntro(stage, { onstop, onleave, onload }) {
   }
   function run() {
     if (goal <= at) return;
-    if (!ready) return;
+    // Video yoksa ya da henüz inmediyse ziyaretçi takılıp kalmaz: durak resmine geçilir.
+    if (failed) return jump(goal);
+    if (!ready) { clearTimeout(wait); wait = setTimeout(() => !ready && goal > at && jump(goal), 2500); return; }
     if (moving) { v.playbackRate = 2.2; return; }
     moving = true; onleave(at);
     const my = ++token, from = at;

@@ -1,6 +1,6 @@
 # Köprü demo sitesi
 
-Kaydırdıkça ilerleyen bir tanıtım filmi (Blender renderleri) ve sonunda canlı ürün: solda ajanın ekranı, sağda
+Kaydırdıkça durak durak oynayan bir tanıtım filmi (Blender renderleri) ve sonunda canlı ürün: solda ajanın ekranı, sağda
 müşterinin telefonu. Ajanın kendi Python kodu (`agent/src/kopru`) tarayıcıda, WebAssembly içinde sahte sandbox'a
 karşı çalışır; anlayıcı kural tabanlıdır. Gerçek sandbox'a istek gitmez.
 
