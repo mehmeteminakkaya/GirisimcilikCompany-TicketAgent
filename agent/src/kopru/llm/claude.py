@@ -15,7 +15,14 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import re
+
+from ..textutil import fold
 from .understanding import _SIDE_QUESTIONS, RuleUnderstander, Understanding
+
+_NEGATIVE = re.compile(r"istemiyorum|istemem|gecmeyin|aramayin|yazmayin|aramasin|rahatsiz|kaldir|cikar|sil |"
+                       r"iletisim kurmayin|bir daha|artik|stop|unsubscribe|do not|don't|dont|no more|remove me|"
+                       r"leave me|not interested|ilgilenmiyorum|hayir|kapat")
 
 TOPICS = ["price", "discount", "combine", "guarantee", "travel", "visa", "speakers", "refund", "venue", "dates",
           "matchmaking", "availability", "who", "eligibility", "program", "payment", "invoice", "audience", "contact", "includes", "cancel", "language"]
@@ -179,7 +186,12 @@ def merge(base: Understanding, d: dict[str, Any], pending_type: str | None, text
     u.declines_followup = bool(d.get("no_followup")) or base.declines_followup
     u.ack = str(d.get("ack") or "").strip() or None  # içerik denetimi motorda (ack_ok) yapılır
     # Opt-out: iki bulgudan daha kısıtlayıcı olan.
-    found = [o for o in (base.opt_out, None if d["opt_out"] == "none" else d["opt_out"]) if o]
+    model_opt = None if d["opt_out"] == "none" else d["opt_out"]
+    # Canlı koşu (29 Kasım): "Bunları WhatsApp'tan yazar mısınız?" model tarafından ses opt-out'u sayıldı ve satış
+    # kaybedildi. Kurallar opt-out görmediyse modelin bulgusu ancak mesajda bir ret/yasak ifadesi varsa geçerlidir.
+    if model_opt and not base.opt_out and not _NEGATIVE.search(fold(text)):
+        model_opt = None
+    found = [o for o in (base.opt_out, model_opt) if o]
     if found:
         u.opt_out = "all" if "all" in found or len(set(found)) > 1 else found[0]
         return u

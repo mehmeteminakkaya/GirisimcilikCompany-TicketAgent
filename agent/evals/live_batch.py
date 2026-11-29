@@ -34,7 +34,7 @@ TRACES = ("verifier_block", "safe_fallback", "voice_failed", "voice_turn_failed"
 
 async def main(count: int, parallel: int, chosen: list[str]) -> None:
     stamp = time.strftime("%H%M%S")
-    out = OUT / f"batch_{stamp}"
+    out = Path(os.environ["KOPRU_BATCH_DIR"]) if os.environ.get("KOPRU_BATCH_DIR") else OUT / f"batch_{stamp}"
     out.mkdir(parents=True, exist_ok=True)
     cfg = replace(settings(), db_path=str(out / "kopru.sqlite"), max_parallel_leads=parallel)
     client, store = SandboxClient(cfg), Store(cfg.db_path)
@@ -48,6 +48,15 @@ async def main(count: int, parallel: int, chosen: list[str]) -> None:
             fresh = [x["lead_id"] for x in state["leads"]
                      if x.get("deal_stage") == "new" and not x.get("permissions", {}).get("opted_out_all")
                      and any(x.get("permissions", {}).get(c) for c in ("voice", "whatsapp", "email"))]
+            skip = os.environ.get("KOPRU_BATCH_EXCLUDE_DB")  # başka bir koşunun müşterileri seçilmez
+            if skip:
+                import sqlite3
+                taken = {r[0] for r in sqlite3.connect(skip).execute("select lead_id from lead_ctx")}
+                fresh = [lead for lead in fresh if lead not in taken]
+            ids_file = os.environ.get("KOPRU_BATCH_EXCLUDE_IDS")  # dosyadaki müşteriler seçilmez
+            if ids_file:
+                banned = set(Path(ids_file).read_text(encoding="utf-8").split())
+                fresh = [lead for lead in fresh if lead not in banned]
             segments = [x for x in os.environ.get("KOPRU_BATCH_SEGMENTS", "").split(",") if x]
             if segments:  # öncelik: yalnızca istenen segmentler (ör. operator,founder,student)
                 seg: dict[str, str] = {}
@@ -71,7 +80,9 @@ async def main(count: int, parallel: int, chosen: list[str]) -> None:
         else:
             await agent.run_until_idle(max_rounds=600)
     except BaseException as err:  # noqa: BLE001
+        import traceback
         print("HATA:", repr(err), flush=True)
+        traceback.print_exc()
     summary = []
     for lead_id in chosen:
         data = store.load_ctx(lead_id) or {}

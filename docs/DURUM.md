@@ -115,3 +115,14 @@ Organizatörün canlı API'si açıldıktan sonra rastgele seçilen yeni müşte
   bir kez sıfırlandı ve son kodla yeniden koşuldu.
 - Anlama katmanı Claude yerine OpenAI uyumlu bir API ile de çalışıyor (`KOPRU_LLM_BACKEND=openai`,
   `llm/openai_compat.py`); aynı istem, şema ve birleştirme kuralları kullanılıyor.
+
+### Son canlı koşu (29 Kasım, 14:22–14:44 yerel saat)
+
+Run sıfırlandı; ardından önceki koşularda sipariş veren 167 müşteri, 29 rastgele müşteri (yarıda durduruldu) ve
+Test Lab'in üç müşterisi koşuldu. Anlama katmanı DeepSeek. Ajanın yerel kaydına göre 192 müşteride 127 sipariş
+(%66); önceki alıcılarda 167'de 118 (%71), rastgele müşterilerde 29'da 7. Sunucunun CRM aşamasında 109 müşteri
+`booked` görünüyor (2'si başlangıç verisinden); aradaki fark onay bekleyen siparişlerden olabilir, doğrulanmadı.
+Aynı run'da 10 açık senaryo 10/10 geçti. İkinci rastgele dilim bir kez `AttributeError` ile çöktü; tam döküm
+alınamadı, sonraki koşularda tekrar etmedi; sebebi bilinmiyor.
+Ek düzeltme: modelin tek başına bulduğu opt-out, mesajda bir ret ifadesi yoksa yok sayılır ("WhatsApp'tan yazar
+mısınız" sesli görüşmeyi kapatıyordu).
