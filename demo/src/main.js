@@ -10,10 +10,10 @@ import { DEFAULT_SCRIPT, TIER } from "./engine/words.js";
 
 const $ = (s) => document.querySelector(s);
 const ss = (a, b, t) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
-$("#stage").insertAdjacentHTML("beforeend", '<img class="desk" alt="" src="film/masa.webp" /><div class="devs" style="visibility:hidden"><div class="scr laptop"></div><div class="scr phone"></div></div>');
+$("#stage").insertAdjacentHTML("beforeend", '<img class="deskbg" alt="" src="film/masa.webp" /><img class="desk" alt="" src="film/masa.webp" /><div class="plates"><div class="plate laptop"></div><div class="plate phone"></div></div><div class="devs"><div class="scr laptop"></div><div class="scr phone"></div></div>');
 $("#ui").innerHTML = `
 <header><a href="#" class="logo">Köprü</a><button class="jump">Canlı ürün</button></header>
-<div class="lines"><p data-s="0">Bilet satan yapay zekâ.</p><p data-s="2">Arar. Yazar. Postalar.</p><p data-s="3">Her cümlesinin bir kanıtı var.</p></div>
+<div class="lines"><p data-s="0">Bilet satan yapay zekâ.</p><p data-s="2">Arar. Yazar. Postalar.</p></div>
 <footer><button class="pp" aria-label="Oynat, duraklat"></button><div class="bar"><i></i></div><div class="acts"><button data-c="talk">Sen konuş</button><button data-c="fork">Devral</button><button data-c="again">Baştan</button></div></footer>
 <div class="views"><button class="home">Köprü</button><div><button data-s="phone" class="on">Telefon</button><button data-s="laptop">Ajan</button></div></div><p class="flash" hidden></p><div class="cue"><i></i></div><div class="ld"><i></i></div>`;
 
@@ -25,7 +25,7 @@ let live = false, booted = false;
 const wakeAgent = () => { if (!booted) { booted = true; boot(); } };
 const line = (i) => document.querySelectorAll(".lines p").forEach((e) => e.classList.toggle("on", +e.dataset.s === i));
 const intro = createIntro(stage, {
-  onstop: (i) => { line(i); $(".cue").classList.toggle("on", i === 0); if (i === LIVE - 1) warm(); },
+  onstop: (i) => { line(i); $(".cue").classList.toggle("on", i === 0); },
   onleave: () => { line(-1); $(".cue").classList.remove("on"); },
   // Ajan, video indikten sonra yüklenir: açılışta ikisi bant genişliği ve işlemci için yarışmasın.
   onload: (p) => { $(".ld i").style.transform = `scaleX(${p})`; if (p >= 1) { $(".ld").classList.add("off"); setTimeout(wakeAgent, 200); } },
@@ -34,12 +34,9 @@ setTimeout(wakeAgent, 6000);
 function setLive(on) {
   if (on === live) return;
   live = on; document.documentElement.classList.toggle("live", on);
-  const d = $(".devs");
-  if (on) { intro.stop(); wakeAgent(); line(-1); d.style.visibility = "visible"; wake(); }
-  else { if (!st.human) player.playing.value = false; setTimeout(() => !live && (d.style.visibility = "hidden"), 500); }
+  if (on) { intro.stop(); wakeAgent(); line(-1); wake(); }
+  else if (!st.human) player.playing.value = false;
 }
-/** Ekranlar sahneye girmeden bir kez görünmez çizilir. */
-function warm() { const d = $(".devs"); if (!live && d.style.visibility === "hidden") { d.style.visibility = "visible"; requestAnimationFrame(() => requestAnimationFrame(() => !live && (d.style.visibility = "hidden"))); } }
 const forward = () => { if (!live && !intro.next()) setLive(true); };
 const back = () => { if (live) { setLive(false); intro.jump(LIVE - 1); } else intro.prev(); };
 function toLive() { setLive(true); }
@@ -50,12 +47,17 @@ function tick(now) { requestAnimationFrame(tick); if (live) devices(now); }
 /** Geniş ekranda iki ekran render edilmiş cihazlara oturur; telefonda tek tek, tam ekran gösterilir. */
 function seat() {
   const W = stage.clientWidth, H = stage.clientHeight, m = W < 900 || W < H; document.documentElement.classList.toggle("m", m);
-  const k = Math.max(W / 1920, H / 1080), x = (W - 1920 * k) / 2, y = (H - 1080 * k) / 2;
+  // Masa 16:9; cover yerine contain: cihazlar hiçbir pencere oranında kesilmez, masa ve ekranlar
+  // aynı dönüşümü paylaşır. Alt çubuk için pay bırakılır, kenardaki boşluk bulanık zeminle kaynaşır.
+  const k = Math.min(W / 1920, H / 1080, (H - 58) / 980), x = (W - 1920 * k) / 2, y = (H - 1080 * k) / 2;
+  const desk = $("#stage > .desk");
+  if (desk) Object.assign(desk.style, m ? { left: "", top: "", width: "", height: "" } : { left: x + "px", top: y + "px", width: 1920 * k + "px", height: 1080 * k + "px" });
   for (const n of ["laptop", "phone"]) {
     const e = $(".scr." + n);
     if (m) { Object.assign(e.style, { left: "", top: "", width: "", height: "" }); const w = e.clientWidth, h = e.clientHeight; e.style.setProperty("--u", (n === "phone" ? Math.min(3.7, w / 100) : Math.min(8, w / 52)) + "px"); e.style.setProperty("--v", Math.min(7, h / 105) + "px"); continue; }
     const c = duo[n].map(([a, b]) => [x + a * 1920 * k, y + b * 1080 * k]), l = Math.min(c[0][0], c[3][0]) - 0.5, t = c[0][1] - 0.5, w = Math.max(c[1][0], c[2][0]) - l + 0.5, h = c[3][1] - t + 0.5;
     Object.assign(e.style, { left: l + "px", top: t + "px", width: w + "px", height: h + "px" }); e.style.setProperty("--u", w / 100 + "px"); e.style.setProperty("--v", h / 100 + "px");
+    const pl = $(".plate." + n); if (pl) Object.assign(pl.style, { left: l + "px", top: t + "px", width: w + "px", height: h + "px" });
   }
 }
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { seat(); intro.load(); }, 120); });

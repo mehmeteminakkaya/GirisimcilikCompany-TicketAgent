@@ -14,7 +14,7 @@ Ajan kodu değişince `npm run prep` yeniden paketler.
 
 ## Film
 
-Giriş ve 1.000 sekmesi hazır video oynatır (`public/video/`). Yalnızca renderler değişirse yeniden üretilir.
+Giriş filmi ile Akış sekmesi hazır video kullanır (`public/video/`). Yalnızca renderler değişirse yeniden üretilir.
 `film/out/` ve `film/web/` git'e girmez; Blender 5.2 ve RTX ile yaklaşık 40 dakika sürer. Sonunda:
 `python tools/webp.py`, ardından `python tools/video.py` (`pip install imageio-ffmpeg pillow`).
 
@@ -38,11 +38,12 @@ python tools/webp.py
 python tools/video.py
 ```
 
-## 1.000 sekmesi
+## Akış sekmesi
 
-1453 tohumu kayıtlı koşudan oynar (`src/kayit.json`, ajanın gerçek çıktısı; ekranda "Kayıtlı koşu" yazar). Başka
-bir tohum ya da "Canlı koştur" ajanı o cihazda çalıştırır. Ajan değişince: `npm run prep`, sonra
-`node tools/kayit.mjs`.
+Her şerit bir müşteridir: hepsi aynı anda işlenir, sonuç şeridin ucunda belirir (bilet satıldı, takibe alındı,
+vazgeçti, temas edilmedi). Varsayılan olarak kayıtlı koşudan örnek oynar (`src/kayit.json`, ajanın gerçek
+çıktısı; ekranda "Kayıtlı koşudan" yazar). "Canlı koştur" ajanı o cihazda çalıştırır. Ajan değişince:
+`npm run prep`, sonra `node tools/kayit.mjs`.
 
 ## Sunum kısayolları
 
@@ -62,7 +63,7 @@ npx vite --port 5200 --host
 ## Denetim
 
 `node tools/check.mjs` ve `node tools/check.mjs mobil` (sunucu açıkken): giriş filminin akıcılığı, bütün düğmeler,
-sekmeler, 1.000 konuşma, "Sen konuş" ve telefonun ekran değiştirme sayısı.
+sekmeler, akış şeritleri, "Sen konuş", telefonun ekran değiştirme sayısı ve pencere oranlarında cihazların sığması.
 
 ## Önceki tasarımlar
 
