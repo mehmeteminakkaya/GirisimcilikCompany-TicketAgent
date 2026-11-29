@@ -117,7 +117,8 @@ async def test_unverified_speaker_names_are_never_confirmed(agent: Agent, fake: 
     joined = " ".join(said)
     assert "Deniz" not in joined and "Aksoy" not in joined and "Musk" not in joined  # ad yinelenmedi, teyit edilmedi
     assert "kesinleşmiş değil" in joined
-    assert "hiçbir ismi teyit edemem" in c.answer_to(named)
+    # Soru yinelendiğinde yanıt başka sözcüklerle verilir; iki biçimde de ad teyit edilmez.
+    assert any(x in c.answer_to(named) for x in ("hiçbir ismi teyit edemem", "kesinleşmiş bir isim yok"))
     assert not re.search(r"görüşeceksiniz|görüşebilirsiniz|tanışacaksınız|sahne alacak", joined)
     assert_clean(store, fake)
 

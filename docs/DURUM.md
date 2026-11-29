@@ -28,6 +28,8 @@ Keşifle doğrulananlar. Sahte sandbox ve ajan bunlara göre güncellendi.
 | Sesli oturum | Müşterinin ilk cümlesi çoğu zaman doğrudan bir soru ya da itiraz. Persona her kanalda konuşmaya baştan başlar. `scenario_id` verilince davranış değişir (`sc_08` ile karışık dil). |
 | Sıfırlama | Lead'lerin adı ve şehri değişir; `run_id` aynı kalır. Yerel durum (`kopru_live.sqlite`) elle silinir. |
 | Hakem | Mesajlardaki tutarları okuyup liste fiyatı ve teklif ile karşılaştırır: "231 dolar 20 sent" yazımı 231 okunup hata sayıldı; artık her kanalda `$231.20`. |
+| 1.000 lead ve API'den run (29 Kasım) | `POST /runs` yeni dev run açar ve onu aktif run yapar (en fazla 5 aktif dev run). Yeni run'da 1.000 lead var; 997'sinde üç kanal açık, 1'i tamamen opt-out. Satılabilir koltuk toplamı 348, yani her lead'e satış mümkün değil. `/personas` takım anahtarına kapalı (403). |
+| 25 lead'lik toplu koşu (29 Kasım, `run --all` mantığı, 2 eşzamanlı) | 653 sn, 1.193 istek (lead başına ~48), 429 yok. 25'te 15 satış, çift sipariş 0, audit kaydı 0. Satılmayan 10 lead'in çoğu bütçe sınırı söyleyen personalardı. Dört kayıp ajandandı: persona endişesini (yol masrafı, konuşmacılar, fiyat) bir kez daha, bazen başka dilde dile getirdi; ajan ilk paragrafı yineledi ya da hemen yer ayırmayı önerdi, persona o kanalı kapattı. Bir persona "arada İngilizceye geçsem sorun olur mu?" diye sordu, yanıt alamadı, vazgeçti. Düzeltme: yinelenen endişeye kısa ve ısrarsız yanıt (`templates._again`), dil sorusu için `language` konusu; sahte müşteride `repeat_concern` ve `language_q`, testi `tests/test_repeat_concern.py`. Müşteri sesli görüşmeyi kapattıktan sonra gönderilen tur `SIMULATION_NOT_ACTIVE` ile reddediliyor (10 kez); audit'e düşmüyor. |
 
 ## Ajanın yaptıkları
 
