@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import random
 import sys
 import time
@@ -47,12 +48,28 @@ async def main(count: int, parallel: int, chosen: list[str]) -> None:
             fresh = [x["lead_id"] for x in state["leads"]
                      if x.get("deal_stage") == "new" and not x.get("permissions", {}).get("opted_out_all")
                      and any(x.get("permissions", {}).get(c) for c in ("voice", "whatsapp", "email"))]
+            segments = [x for x in os.environ.get("KOPRU_BATCH_SEGMENTS", "").split(",") if x]
+            if segments:  # öncelik: yalnızca istenen segmentler (ör. operator,founder,student)
+                seg: dict[str, str] = {}
+                cursor = None
+                for _ in range(20):  # segment yalın lead kaydında: /leads sayfalanarak okunur
+                    params = {"limit": 100, **({"cursor": cursor} if cursor else {})}
+                    page = (await client._request("GET", "leads", params=params)).data
+                    seg.update({x["id"]: x.get("segment") for x in page.get("data", [])})
+                    cursor = page.get("next_cursor") or (page.get("page") or {}).get("next_cursor")
+                    if not cursor:
+                        break
+                fresh = [lead for lead in fresh if seg.get(lead) in segments]
             chosen = random.sample(fresh, min(count, len(fresh)))
         print("seçilen:", " ".join(chosen), flush=True)
         for lead_id in chosen:
             agent._targets[lead_id] = None
         await agent._wake_many([(lead_id, ()) for lead_id in chosen])
-        await agent.run_until_idle(max_rounds=600)
+        limit = float(os.environ.get("KOPRU_BATCH_SECONDS", "0") or 0)
+        if limit:  # süre sınırı: dolunca durulur, dökümler yine yazılır
+            await asyncio.wait_for(agent.run_until_idle(max_rounds=600), timeout=limit)
+        else:
+            await agent.run_until_idle(max_rounds=600)
     except BaseException as err:  # noqa: BLE001
         print("HATA:", repr(err), flush=True)
     summary = []

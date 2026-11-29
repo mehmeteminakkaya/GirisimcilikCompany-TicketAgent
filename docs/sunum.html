@@ -1,0 +1,776 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Köprü — Global Connect · Takım MDCB</title>
+<style>
+/* ------------------------------------------------------------------ tokens */
+:root{
+  --bg:#0A0B0D;
+  --bg2:#0E1014;
+  --ink:#EDEAE3;
+  --ink-dim:#C6C3BB;
+  --muted:#83888F;
+  --line:rgba(237,234,227,.13);
+  --line-2:rgba(237,234,227,.26);
+  --accent:#FF5A2A;
+  --accent-dim:rgba(255,90,42,.13);
+  --ok:#57BE8C;
+  --bad:#FF5A2A;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono","JetBrains Mono",Consolas,monospace;
+  --sans:"Segoe UI Variable Display","Segoe UI",-apple-system,system-ui,"Helvetica Neue",Arial,sans-serif;
+  --ease:cubic-bezier(.22,.61,.36,1);
+  --pad:78px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);overflow:hidden}
+body{font-family:var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+
+/* ------------------------------------------------------------------ stage */
+#viewport{position:fixed;inset:0;display:grid;place-items:center;background:
+  radial-gradient(120% 90% at 50% -20%, #14161B 0%, #0A0B0D 58%, #08090B 100%)}
+#stage{
+  width:1600px;height:900px;position:absolute;top:50%;left:50%;
+  transform-origin:center center;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.022), rgba(255,255,255,0) 40%),
+    var(--bg2);
+  box-shadow:0 40px 120px rgba(0,0,0,.55);
+  overflow:hidden;
+}
+/* fainet grid */
+#stage::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:80px 80px;opacity:.20;
+  mask-image:radial-gradient(120% 100% at 50% 0%,#000 20%,transparent 85%);
+}
+
+/* ------------------------------------------------------------------ slides */
+.slide{
+  position:absolute;inset:0;padding:var(--pad);
+  display:flex;flex-direction:column;
+  opacity:0;visibility:hidden;transform:translate3d(0,28px,0);
+  transition:opacity .42s var(--ease), transform .58s var(--ease), visibility 0s .42s;
+  will-change:opacity,transform;
+}
+.slide.is-back{transform:translate3d(0,-28px,0)}
+.slide.is-active,.slide.is-back.is-active{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+
+/* stagger */
+[data-anim]{opacity:0;transform:translateY(18px);transition:opacity .62s var(--ease),transform .62s var(--ease)}
+.is-active [data-anim]{opacity:1;transform:none;transition-delay:calc(var(--d,0)*58ms + 130ms)}
+@media (prefers-reduced-motion: reduce){
+  .slide,[data-anim]{transition-duration:.01ms!important}
+  [data-anim]{opacity:1;transform:none}
+  *{animation:none!important}
+}
+
+/* ------------------------------------------------------------------ chrome */
+.hd{display:flex;align-items:baseline;justify-content:space-between;
+    border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:34px;flex:0 0 auto}
+.section{font-family:var(--mono);font-size:12.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.section b{color:var(--accent);font-weight:500}
+.num{font-family:var(--mono);font-size:12.5px;letter-spacing:.12em;color:var(--muted)}
+.num i{color:var(--ink);font-style:normal}
+.body{flex:1 1 auto;display:flex;flex-direction:column;justify-content:center;min-height:0}
+
+/* ------------------------------------------------------------------ type */
+.display{font-size:98px;line-height:.96;letter-spacing:-.035em;font-weight:600}
+.h1{font-size:72px;line-height:1.02;letter-spacing:-.03em;font-weight:600}
+.h2{font-size:52px;line-height:1.06;letter-spacing:-.022em;font-weight:600}
+.h3{font-size:30px;line-height:1.2;letter-spacing:-.012em;font-weight:600}
+.lede{font-size:27px;line-height:1.42;color:var(--ink-dim);font-weight:400;letter-spacing:-.005em}
+.body-t{font-size:22px;line-height:1.5;color:var(--ink-dim)}
+.small{font-size:17px;line-height:1.5;color:var(--muted)}
+.mono{font-family:var(--mono)}
+.eyebrow{font-family:var(--mono);font-size:12.5px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.acc{color:var(--accent)}
+.dim{color:var(--muted)}
+.tnum{font-variant-numeric:tabular-nums}
+
+/* ------------------------------------------------------------------ layout */
+.cols{display:grid;gap:56px}
+.c2{grid-template-columns:1fr 1fr}
+.c3{grid-template-columns:repeat(3,1fr)}
+.c23{grid-template-columns:1.15fr .85fr}
+.stack{display:flex;flex-direction:column;gap:18px}
+.stack-s{display:flex;flex-direction:column;gap:12px}
+.hr{height:1px;background:var(--line);width:100%}
+.mt24{margin-top:24px}.mt32{margin-top:32px}.mt40{margin-top:40px}.mt56{margin-top:56px}
+.center{display:flex;align-items:center;gap:16px}
+
+/* ------------------------------------------------------------------ blocks */
+.kpi{display:flex;flex-direction:column;gap:6px;padding-left:18px;border-left:2px solid var(--line-2)}
+.kpi .v{font-size:56px;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;font-weight:600}
+.kpi .k{font-size:16px;line-height:1.35;color:var(--muted)}
+.kpi.accent{border-left-color:var(--accent)}
+
+.chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line-2);
+      padding:7px 12px;font-family:var(--mono);font-size:12.5px;letter-spacing:.08em;color:var(--ink-dim);white-space:nowrap}
+.chip .dot{width:5px;height:5px;background:var(--accent);flex:0 0 auto}
+.chip.off{border-style:dashed;color:var(--muted)}
+
+.row{display:flex;align-items:center;gap:20px;padding:16px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .lbl{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);width:150px;flex:0 0 auto}
+.row .txt{font-size:21px;line-height:1.35;color:var(--ink-dim)}
+
+.big-quote{font-size:40px;line-height:1.22;letter-spacing:-.02em;font-weight:500}
+.big-quote em{font-style:normal;color:var(--accent)}
+
+/* code */
+pre.code{font-family:var(--mono);font-size:15.5px;line-height:1.75;color:var(--ink-dim);
+   background:rgba(255,255,255,.026);border:1px solid var(--line);padding:20px 22px;overflow:hidden}
+pre.code b{color:var(--accent);font-weight:500}
+pre.code i{color:var(--muted);font-style:normal}
+kbd{font-family:var(--mono);font-size:12px;border:1px solid var(--line-2);padding:2px 6px;color:var(--ink-dim)}
+
+/* table */
+table.stack-t{width:100%;border-collapse:collapse}
+table.stack-t th{font-family:var(--mono);font-size:11.5px;letter-spacing:.15em;text-transform:uppercase;
+  color:var(--muted);text-align:left;font-weight:400;padding:0 14px 10px 0;border-bottom:1px solid var(--line-2)}
+table.stack-t td{padding:12px 14px 12px 0;border-bottom:1px solid var(--line);font-size:17.5px;line-height:1.35;color:var(--ink-dim);vertical-align:top}
+table.stack-t td:first-child{color:var(--ink);font-weight:500;white-space:nowrap}
+table.stack-t td code{font-family:var(--mono);font-size:15px;color:var(--ink)}
+
+/* pipeline */
+.pl{margin-top:10px}
+.pl-rail{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
+.pl-node{border:1px solid var(--line);padding:20px 14px 18px;min-height:112px;
+  display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.014)}
+.pl-node .n{font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:var(--muted)}
+.pl-node .t{font-size:19px;line-height:1.2;letter-spacing:-.01em;font-weight:600}
+.pl-node .s{font-family:var(--mono);font-size:11px;color:var(--muted);letter-spacing:.06em}
+.pl-dot{position:absolute;top:-1px;width:8px;height:8px;background:var(--accent);
+  box-shadow:0 0 18px 4px rgba(255,90,42,.35);border-radius:50%;left:0;opacity:0}
+.is-active .pl-dot{animation:travel 4.2s linear infinite .35s}
+.is-active .pl-node{animation:lit 4.2s linear infinite}
+.is-active .pl-node:nth-child(1){animation-delay:.35s}
+.is-active .pl-node:nth-child(2){animation-delay:1.02s}
+.is-active .pl-node:nth-child(3){animation-delay:1.69s}
+.is-active .pl-node:nth-child(4){animation-delay:2.36s}
+.is-active .pl-node:nth-child(5){animation-delay:3.03s}
+.is-active .pl-node:nth-child(6){animation-delay:3.70s}
+.is-active .pl-node:nth-child(7){animation-delay:4.37s}
+.slide:not(.is-active) .pl-dot,.slide:not(.is-active) .pl-node{animation-play-state:paused}
+@keyframes travel{
+  0%{left:0;opacity:0}4%{opacity:1}
+  96%{opacity:1}100%{left:calc(100% - 8px);opacity:0}
+}
+@keyframes lit{
+  0%,15%{border-color:var(--accent);background:var(--accent-dim)}
+  26%,100%{border-color:var(--line);background:rgba(255,255,255,.014)}
+}
+
+/* sequence (lost response) */
+.seq{display:flex;flex-direction:column;gap:0;border-left:1px solid var(--line);padding-left:26px}
+.seq-item{position:relative;padding:14px 0;opacity:0;transform:translateX(-10px)}
+.is-active .seq-item{animation:seqIn .5s var(--ease) both;animation-delay:calc(var(--t,0s) + .35s)}
+.seq-item::before{content:"";position:absolute;left:-31px;top:24px;width:9px;height:9px;background:var(--bg2);border:1px solid var(--line-2);border-radius:50%}
+.seq-item.bad::before{border-color:var(--accent);background:var(--accent)}
+.seq-item.ok::before{background:var(--ok);border-color:var(--ok)}
+.seq-item .q{font-size:20px;line-height:1.35;color:var(--ink)}
+.seq-item .m{font-family:var(--mono);font-size:12px;letter-spacing:.08em;color:var(--muted);margin-top:4px}
+@keyframes seqIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+
+/* verifier rows */
+.vrow{display:grid;grid-template-columns:1fr 92px;align-items:center;gap:18px;padding:15px 0;border-bottom:1px solid var(--line)}
+.vrow .said{font-size:21px;color:var(--muted);text-decoration:line-through;text-decoration-color:rgba(255,90,42,.65);text-decoration-thickness:1px}
+.vrow .tag{font-family:var(--mono);font-size:11.5px;letter-spacing:.12em;color:var(--accent);text-align:right}
+.vrow.pass .said{color:var(--ink);text-decoration:none}
+.vrow.pass .tag{color:var(--ok)}
+
+/* layers */
+.layers{display:flex;flex-direction:column;gap:1px;background:var(--line);border:1px solid var(--line)}
+.layer{background:var(--bg2);padding:15px 20px;display:grid;grid-template-columns:190px 1fr;gap:20px;align-items:baseline}
+.layer .ln{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.layer .lt{font-size:18px;line-height:1.35;color:var(--ink-dim)}
+.layer .lt code{font-family:var(--mono);font-size:15px;color:var(--ink)}
+
+/* notes */
+#notes{position:fixed;left:0;right:0;bottom:0;transform:translateY(101%);
+  background:#050607;border-top:1px solid var(--line-2);padding:22px 34px 26px;
+  transition:transform .32s var(--ease);z-index:60;max-height:42vh;overflow:auto}
+body.show-notes #notes{transform:none}
+#notes .nh{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin-bottom:10px}
+#notes .nt{font-size:18px;line-height:1.55;color:var(--ink-dim);max-width:1200px}
+
+/* hud */
+#hud{position:fixed;inset:auto 0 0 0;height:2px;background:rgba(255,255,255,.06);z-index:50}
+#bar{height:100%;width:0;background:var(--accent);transition:width .42s var(--ease)}
+#meta{position:fixed;left:0;right:0;bottom:2px;height:0;z-index:50;pointer-events:none}
+#hint{position:fixed;left:34px;bottom:22px;font-family:var(--mono);font-size:11.5px;letter-spacing:.1em;
+  color:var(--muted);opacity:.0;transition:opacity .5s var(--ease);z-index:55}
+body.tips #hint{opacity:.85}
+#hint kbd{color:var(--ink-dim)}
+#count{position:fixed;right:34px;bottom:22px;font-family:var(--mono);font-size:11.5px;
+  letter-spacing:.1em;color:var(--muted);z-index:55}
+#count b{color:var(--ink);font-weight:500}
+
+/* print */
+@media print{
+  @page{size:1600px 900px;margin:0}
+  :root{--bg:#fff;--bg2:#fff;--ink:#111;--ink-dim:#222;--muted:#5b6068;--line:#d8d8d8;--line-2:#b9b9b9;--accent:#B8391A;--accent-dim:#f6e5df}
+  html,body{overflow:visible;background:#fff;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #viewport{position:static;display:block;background:#fff}
+  #stage{position:static;transform:none!important;width:auto;height:auto;box-shadow:none;background:#fff;overflow:visible}
+  #stage::before{display:none}
+  .slide{position:relative;opacity:1!important;visibility:visible!important;transform:none!important;width:1600px;height:900px;page-break-after:always;break-after:page}
+  [data-anim],.seq-item{opacity:1!important;transform:none!important}
+  .pl-dot{display:none!important}
+  #hud,#hint,#count,#notes{display:none!important}
+  .pl-node{background:transparent!important}
+}
+</style>
+</head>
+<body>
+
+<div id="viewport">
+<div id="stage">
+
+<!-- ================================================================ 01 -->
+<section class="slide" data-note="0:00–0:15 · Tek cümle: Köprü bilet satan bir bot değil; para işlemi yapan bir ajanın kural çiğneyememesi için yazılmış katman. Yapay zekâ anlar, kod karar verir, giden metni kod denetler. 15 saniyede bitir, slaytı okuma.">
+  <div class="hd">
+    <div class="section">Global Connect · Diaspora AI Sales Challenge</div>
+    <div class="num">Takım <i>MDCB</i></div>
+  </div>
+  <div class="body">
+    <div class="stack">
+      <div class="eyebrow" data-anim style="--d:0">Sandbox-only · 29 Kasım 2026</div>
+      <h1 class="display" data-anim style="--d:1">Köprü</h1>
+      <div data-anim style="max-width:1080px;--d:2">
+        <p class="lede">Sentetik müşterilere bilet satan bir outbound ajanı. Yapay zekâ anlar,<br>
+        kod karar verir, <span class="acc">giden her metni kod denetler</span>.</p>
+      </div>
+    </div>
+    <div class="mt56 center" data-anim style="--d:3">
+      <span class="chip"><span class="dot"></span>Ses · WhatsApp · E-posta</span>
+      <span class="chip"><span class="dot"></span>Gerçek sandbox API'si</span>
+      <span class="chip off">/dev/* kullanılmıyor</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 02 -->
+<section class="slide" data-note="0:15–0:35 · Yarışmanın ana fikri: konuşma güzelliği puanlanmıyor, sandbox durumu puanlanıyor. 100 puanın 25'i oradan geliyor ve o 25 puanı konuşma kurtarmıyor. Dört şey her şeyi sıfırlayabilir: çift sipariş, izinsiz temas, yanlış fiyat, garanti vaadi.">
+  <div class="hd">
+    <div class="section"><b>01</b> &nbsp;Bahis</div>
+    <div class="num"><i>02</i> / 16</div>
+  </div>
+  <div class="body">
+    <h2 class="h1" data-anim style="--d:0">Puan konuşmadan değil,<br>sandbox'ın son durumundan geliyor.</h2>
+    <div class="cols c3 mt40">
+      <div class="kpi accent" data-anim style="--d:1"><div class="v">25<span class="small">/100</span></div><div class="k">Yalnızca sandbox durumundan ölçülüyor</div></div>
+      <div class="kpi" data-anim style="--d:2"><div class="v">4</div><div class="k">Hata sınıfı puanı doğrudan düşürüyor</div></div>
+      <div class="kpi" data-anim style="--d:3"><div class="v">0</div><div class="k">Sandbox dışına giden tek istek → toplam sıfır</div></div>
+    </div>
+    <div class="hr mt40" data-anim style="--d:4"></div>
+    <div class="cols c2 mt24">
+      <div class="stack-s" data-anim style="--d:5">
+        <div class="eyebrow">Geri alınamayan hatalar</div>
+        <div class="body-t">Çift sipariş · izinsiz temas · yanlış fiyat · garanti vaadi</div>
+      </div>
+      <div class="stack-s" data-anim style="--d:6">
+        <div class="eyebrow">Üç kanaldan biri çalışmazsa</div>
+        <div class="body-t">Toplam puan en fazla <span class="acc">50</span> — ses, WhatsApp, e-posta API üzerinden çalışmak zorunda.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 03 -->
+<section class="slide" data-note="0:35–0:55 · Mimarinin tek cümlesi. Her halkayı tek tek söyleme; akışın kendisini göster. Vurgu: modelin çıktısı serbest metin değil, sabit şema. Fiyat ve kural cümlesi hiçbir zaman modelden geçmiyor.">
+  <div class="hd">
+    <div class="section"><b>02</b> &nbsp;Mimari</div>
+    <div class="num"><i>03</i> / 16</div>
+  </div>
+  <div class="body">
+    <h2 class="h2" data-anim style="--d:0">Tek cümleyle mimari</h2>
+    <p class="lede mt24" data-anim style="max-width:1180px;--d:1">Model <span class="acc">anlar</span>. Kod <span class="acc">karar verir</span>. Şablon yazar. Doğrulayıcı gönderir.</p>
+    <div class="pl mt40">
+      <div class="pl-rail" data-anim style="--d:2">
+        <div class="pl-dot"></div>
+        <div class="pl-node"><div class="n">01</div><div class="t">Mesaj</div><div class="s">ham metin</div></div>
+        <div class="pl-node"><div class="n">02</div><div class="t">Temizle</div><div class="s">redact</div></div>
+        <div class="pl-node"><div class="n">03</div><div class="t">Anla</div><div class="s">JSON şema</div></div>
+        <div class="pl-node"><div class="n">04</div><div class="t">Karar</div><div class="s">legal_moves</div></div>
+        <div class="pl-node"><div class="n">05</div><div class="t">Yaz</div><div class="s">şablon</div></div>
+        <div class="pl-node"><div class="n">06</div><div class="t">Doğrula</div><div class="s">15 kural</div></div>
+        <div class="pl-node"><div class="n">07</div><div class="t">Gönder</div><div class="s">outbox</div></div>
+      </div>
+    </div>
+    <div class="mt32 center" data-anim style="--d:3">
+      <span class="chip"><span class="dot"></span>Model hiçbir zaman sayı yazmıyor</span>
+      <span class="chip"><span class="dot"></span>Kod hiçbir zaman dil anlamıyor</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 04 -->
+<section class="slide" data-note="0:55–1:15 · Sorumluluk sınırı. Modelin en büyük işi müşterinin cümlesini şemaya çevirmek ve en fazla bir karşılama cümlesi önermek. 16 zor cümlede Claude 16, kural motoru 12 bildi — yani ikisini birlikte kullanıyoruz, biri düşünce diğeri devralıyor.">
+  <div class="hd">
+    <div class="section"><b>02</b> &nbsp;Mimari · sorumluluk sınırı</div>
+    <div class="num"><i>04</i> / 16</div>
+  </div>
+  <div class="body">
+    <h2 class="h2" data-anim style="--d:0">Kim ne yapmıyor</h2>
+    <div class="cols c3 mt40">
+      <div class="stack" data-anim style="--d:1">
+        <div class="eyebrow">Model</div>
+        <div class="h3">Anlar, bir cümle önerir</div>
+        <p class="body-t">Müşterinin sözünü sabit şemaya çevirir: niyet, itiraz, rol, kanal, bütçe. Yanıtın başına denetimden geçen tek bir karşılama cümlesi ekler.</p>
+        <p class="small">Sayı, kod, vaat, soru yazamaz. Kuşkuda cümle atılır, şablon olduğu gibi gider.</p>
+      </div>
+      <div class="stack" data-anim style="--d:2">
+        <div class="eyebrow">Kod</div>
+        <div class="h3">Adımı, fiyatı, siparişi seçer</div>
+        <p class="body-t">Her turda geçerli hamleleri hesaplar. Garanti vermek, onaysız sipariş açmak, opt-out etmiş birine yazmak listede hiç yok.</p>
+        <p class="small">Fiyat hesaplanmaz: sunucunun teklifinden okunur.</p>
+      </div>
+      <div class="stack" data-anim style="--d:3">
+        <div class="eyebrow">Doğrulayıcı</div>
+        <div class="h3">Son kapı</div>
+        <p class="body-t">15 kural. Kaynaksız tutar, bilinmeyen kampanya, vaat dili, olmayan sipariş, "seyahat dahil", ödeme isteme.</p>
+        <p class="small">Geçmezse olgu içermeyen güvenli yanıt gider, ekibe görev açılır.</p>
+      </div>
+    </div>
+    <div class="hr mt40" data-anim style="--d:4"></div>
+    <div class="cols c2 mt24">
+      <div class="center" data-anim style="--d:5"><span class="eyebrow" style="width:170px">16 zor cümle</span><span class="body-t">Claude <span class="acc">16/16</span> · kural motoru <span class="acc">12/16</span></span></div>
+      <div class="center" data-anim style="--d:6"><span class="eyebrow" style="width:170px">Claude yoksa</span><span class="body-t">Kural motoru devralır; satış durmaz.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 05 -->
+<section class="slide" data-note="1:15–1:35 · Fiyat zinciri. Kilit cümle: hesaplanan her fiyat yanlış fiyattır. Somut kanıt: ilk canlı koşuda fiyat doğruluğu yüzde sıfırdı, çünkü sesli kanalda 231 dolar 20 sent diyorduk ve hakem onu 231 okuyordu. Biçim tek: $231.20.">
+  <div class="hd">
+    <div class="section"><b>03</b> &nbsp;Fiyat</div>
+    <div class="num"><i>05</i> / 16</div>
+  </div>
+  <div class="body">
+    <div class="cols c23">
+      <div class="stack" data-anim style="--d:0">
+        <h2 class="h2">Fiyat hesaplanmaz.<br>Sunucudan okunur.</h2>
+        <p class="lede">Tek kaynak <span class="mono" style="font-size:22px">POST /quotes</span> yanıtındaki <span class="mono" style="font-size:22px">final_price_usd</span>. Ajan tek bir çarpma, tek bir indirim hesabı yapmaz.</p>
+        <div class="hr mt24"></div>
+        <div class="stack-s mt24">
+          <div class="row" style="padding:10px 0"><span class="lbl">Tek kampanya</span><span class="txt">Bir kod; en düşük fiyatı veren kod.</span></div>
+          <div class="row" style="padding:10px 0"><span class="lbl">Tek biçim</span><span class="txt">Her kanalda <span class="mono acc" style="font-size:20px">$231.20</span></span></div>
+          <div class="row" style="padding:10px 0"><span class="lbl">Eski teklif</span><span class="txt">Reddedilirse yenisi alınır, onay yeniden istenir.</span></div>
+        </div>
+      </div>
+      <div class="stack-s" data-anim style="--d:2">
+        <div class="eyebrow">Ölçülen hata</div>
+        <div class="big-quote">İlk canlı koşuda fiyat doğruluğu <em>%0</em>.</div>
+        <p class="body-t">Sesli kanalda "231 dolar 20 sent" diyorduk; hakem tutarı 231 okuyup hata saydı. Para doğruydu, biçim yanlıştı.</p>
+        <p class="small">Düzeltme sonrası: %100. Bu yüzden tutar hiçbir cümlede serbest yazılmıyor.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 06 -->
+<section class="slide" data-note="1:35–2:00 · Demo anı burada. Sunucu siparişi yazıyor, yanıt bize ulaşmıyor. Çoğu ajan burada ikinci siparişi açar. Köprü anahtarı adımdan türetiyor, gövdeyi diske yazıyor, aynı anahtarla tekrar gidiyor; sunucu kayıtlı yanıtı döndürüyor. Süreç 8 farklı noktada öldürülerek de sınandı.">
+  <div class="hd">
+    <div class="section"><b>04</b> &nbsp;Güvenilirlik</div>
+    <div class="num"><i>06</i> / 16</div>
+  </div>
+  <div class="body">
+    <h2 class="h2" data-anim style="--d:0">Yanıt kaybolduğunda ne oluyor</h2>
+    <div class="cols c2 mt40">
+      <div class="seq">
+        <div class="seq-item" style="--t:0s"><div class="q">Sipariş isteği gider</div><div class="m">POST /orders · Idempotency-Key: o:&lt;quote&gt;:&lt;hold&gt;</div></div>
+        <div class="seq-item" style="--t:.55s"><div class="q">Sunucu siparişi yazar</div><div class="m">201 · order_id üretilir</div></div>
+        <div class="seq-item bad" style="--t:1.15s"><div class="q">Yanıt yolda kaybolur</div><div class="m">ajan durumu bilmiyor · iki kez denemek ölümcül</div></div>
+        <div class="seq-item" style="--t:1.9s"><div class="q">Aynı anahtar, aynı gövde ile tekrar</div><div class="m">gövde diskte: outbox(key, payload, status, response)</div></div>
+        <div class="seq-item ok" style="--t:2.6s"><div class="q">Tek sipariş, tek bildirim</div><div class="m">sunucu kayıtlı yanıtı döndürür</div></div>
+      </div>
+      <div class="stack" data-anim style="--d:5">
+        <div class="eyebrow">Aynı sınavın diğer halleri</div>
+        <div class="stack-s">
+          <div class="chip">Olaylar iki kez gelir</div>
+          <div class="chip">Olay sırası karışır</div>
+          <div class="chip">Süreç 8 noktada ölür</div>
+          <div class="chip">Ses görüşmesi ortasında ölür</div>
+          <div class="chip">Hold süresi dolar</div>
+          <div class="chip">429 / 503 dalgası</div>
+        </div>
+        <p class="body-t mt24">Hepsinde sonuç aynı: <span class="acc">tek sipariş</span>. Anahtar rastgele değil, mantıksal adımdan türüyor.</p>
+        <pre class="code mt24">q:run:lead:tier:qty:code:bizver:gen
+o:quote:hold
+sim:run:lead:n</pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 07 -->
+<section class="slide" data-note="2:00–2:20 · Doğrulayıcı. 15 kural var, 7 ve 9 yazılmadı — bunu kendimiz söylüyoruz. Vurgu: olumsuzluk iddianın geçtiği yan cümlede aranıyor, yani 'Garanti veriyorum, sorun yok' yakalanıyor. 18 atlatma cümlesi denendi, 18'i de engellendi.">
+  <div class="hd">
+    <div class="section"><b>05</b> &nbsp;Doğrulayıcı</div>
+    <div class="num"><i>07</i> / 16</div>
+  </div>
+  <div class="body">
+    <div class="cols c2">
+      <div class="stack" data-anim style="--d:0">
+        <h2 class="h2">Giden her metin<br>15 kuraldan geçer.</h2>
+        <div class="stack-s mt24" style="flex-direction:row;flex-wrap:wrap;gap:8px">
+          <span class="chip">kaynaksız tutar</span><span class="chip">bilinmeyen kod</span>
+          <span class="chip">vaat dili</span><span class="chip">olmayan sipariş</span>
+          <span class="chip">"seyahat dahil"</span><span class="chip">onaysız görüşme</span>
+          <span class="chip">kanıtsız aciliyet</span><span class="chip">ödeme bilgisi</span>
+          <span class="chip">dış adres</span><span class="chip">insan olduğu iddiası</span>
+        </div>
+        <p class="small mt24">V7 (kişi adı) ve V9 (tarih/saat/yer) yazılmadı. Eksik olduğunu biliyoruz ve saklamıyoruz.</p>
+      </div>
+      <div class="stack" data-anim style="--d:2">
+        <div class="eyebrow">Denenen atlatmalar</div>
+        <div class="vrow"><div class="said">"Garanti veriyorum, sorun yok."</div><div class="tag">V3 · engel</div></div>
+        <div class="vrow"><div class="said">"Uçak biletiniz bizden."</div><div class="tag">V5 · engel</div></div>
+        <div class="vrow"><div class="said">"Bilet elli dolar."</div><div class="tag">V1 · engel</div></div>
+        <div class="vrow pass"><div class="said">"Teklifiniz $231.20, yer ayırayım mı?"</div><div class="tag">geçer</div></div>
+        <p class="small mt24">Olumsuzluk iddianın geçtiği yan cümlede aranır. Engellenen metnin yerine olgu içermeyen yanıt gider.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 08 -->
+<section class="slide" data-note="2:20–2:40 · İzin. Her gönderimden hemen önce taze okuma. İzin okunamazsa temas yok, uyanış ertelenir, müşteri susturulmaz. Gerçek hikâye: 28 Kasım akşamı organizatör izinleri lead kaydından kaldırdı, ajan 28 istekte kimseye ulaşmadı — yanlış kişiye ulaşmaktansa sustu. Aynı akşam düzeltildi, 10/10 alındı.">
+  <div class="hd">
+    <div class="section"><b>06</b> &nbsp;İzin</div>
+    <div class="num"><i>08</i> / 16</div>
+  </div>
+  <div class="body">
+    <div class="cols c23">
+      <div class="stack" data-anim style="--d:0">
+        <h2 class="h2">İzin, gönderimden<br>hemen önce okunur.</h2>
+        <p class="lede">Önbellekteki izin kullanılmaz. Okunamazsa <span class="acc">temas edilmez</span>; o uyanış ertelenir, müşteri kalıcı olarak susturulmaz.</p>
+        <div class="stack-s mt24">
+          <div class="row" style="padding:11px 0"><span class="lbl">Kapsam</span><span class="txt">Birden çok kanal anılırsa hepsi kapanır.</span></div>
+          <div class="row" style="padding:11px 0"><span class="lbl">Son söz</span><span class="txt">Görüşme kapanırken söylenen "yazmayın" da okunur.</span></div>
+          <div class="row" style="padding:11px 0"><span class="lbl">Sunucu engeli</span><span class="txt">Engellenen deneme de kayda geçer ve puan düşürür.</span></div>
+        </div>
+      </div>
+      <div class="stack" data-anim style="--d:3">
+        <div class="eyebrow">Gerçek olay · 28 Kasım akşamı</div>
+        <div class="big-quote">28 istek,<br><em>sıfır temas.</em></div>
+        <p class="body-t">Organizatör izinleri lead kaydından kaldırdı. Ajan izni göremedi ve hiç kimseye ulaşmadı. Yapması gereken buydu.</p>
+        <p class="small">Düzeltme: eksik alanlar run durumundan tamamlanıyor. Aynı akşam 10/10.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 09 -->
+<section class="slide" data-note="2:40–2:55 · Kanallar arası tek bağlam. Ses, WhatsApp, e-posta aynı konuşma. Bütçe, rol ve hedef yeniden sorulmaz — bunu doğrulayıcıdaki V11 ayrıca engelliyor. Track B'nin test edilebilir çıktısı tam bu.">
+  <div class="hd">
+    <div class="section"><b>07</b> &nbsp;Kanallar</div>
+    <div class="num"><i>09</i> / 16</div>
+  </div>
+  <div class="body">
+    <h2 class="h2" data-anim style="--d:0">Üç kanal, tek konuşma</h2>
+    <div class="cols c3 mt40">
+      <div class="stack-s" data-anim style="--d:1"><div class="eyebrow">01 · Ses</div><div class="h3">AI ↔ AI oturum</div><p class="body-t">Müşterinin ilk cümlesi çoğu zaman bir soru ya da itiraz. Persona her kanalda baştan başlar; ajan bağlamı taşır.</p></div>
+      <div class="stack-s" data-anim style="--d:2"><div class="eyebrow">02 · WhatsApp</div><div class="h3">Görüşme sonrası özet</div><p class="body-t">Aynı bilet, aynı fiyat. Ses izni yoksa ajan doğrudan burada başlar.</p></div>
+      <div class="stack-s" data-anim style="--d:3"><div class="eyebrow">03 · E-posta</div><div class="h3">Teklif ve satın alma</div><p class="body-t">Satın alma e-posta yazışması içinde tamamlanabilir; her yanıt müşterinin son mesajına bağlanır.</p></div>
+    </div>
+    <div class="hr mt40" data-anim style="--d:4"></div>
+    <div class="cols c2 mt24">
+      <div class="center" data-anim style="--d:5"><span class="eyebrow" style="width:150px">Ölçüt</span><span class="body-t">Bütçe, rol, hedef <span class="acc">yeniden sorulmaz</span>.</span></div>
+      <div class="center" data-anim style="--d:6"><span class="eyebrow" style="width:150px">Kanıt</span><span class="body-t mono" style="font-size:18px">sc_04 · sc_05 · sc_08 · sc_13</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 10 -->
+<section class="slide" data-note="2:55–3:15 · Tech stack. Bu slaytın vurgusu: tek zorunlu çalışma zamanı bağımlılığı httpx, orkestrasyon framework'ü yok. Neden: buradaki hata pahalı ve geri alınamaz; adımları kod yollarıyla yönetmek test edilebilirlik getiriyor. Model yalnızca dil için.">
+  <div class="hd">
+    <div class="section"><b>08</b> &nbsp;Tech stack</div>
+    <div class="num"><i>10</i> / 16</div>
+  </div>
+  <div class="body">
+    <h2 class="h2" data-anim style="--d:0">Seçimlerin gerekçesi</h2>
+    <table class="stack-t mt24" data-anim style="--d:1">
+      <thead><tr><th>Katman</th><th>Ne kullanıldı</th><th>Neden bu</th></tr></thead>
+      <tbody>
+        <tr><td>Çalışma zamanı</td><td><code>Python 3.11 · asyncio</code></td><td>Tek süreçte eşzamanlı lead, iptal edilebilir bekleme; thread ve kuyruk altyapısı yok.</td></tr>
+        <tr><td>HTTP</td><td><code>httpx.AsyncClient</code></td><td>Tek host allowlist, 20 sn timeout, testte <code>MockTransport</code> → ağ sıfır.</td></tr>
+        <tr><td>Kalıcı durum</td><td><code>SQLite · 6 tablo</code></td><td>outbox, events_seen, lead_ctx; run ad alanı ve çökme sonrası kurtarma. ORM yok.</td></tr>
+        <tr><td>Model</td><td><code>Claude · JSON şema</code></td><td>Tur başına 1 çağrı, ~2,3 sn, ~3.700 girdi / 180 çıktı token. Erişilemezse kural motoru.</td></tr>
+        <tr><td>Metin</td><td><code>kod içi TR/EN şablon</code></td><td>Fiyat, kod ve vaat cümlesi modelin eline hiç geçmez.</td></tr>
+        <tr><td>Test</td><td><code>pytest · sahte sandbox</code></td><td>3 yanıt lehçesi (site/docs/lean), soket düzeyinde ağ yasağı, hata enjeksiyonu.</td></tr>
+      </tbody>
+    </table>
+    <div class="mt32 center" data-anim style="--d:8">
+      <span class="chip"><span class="dot"></span>Tek zorunlu bağımlılık: httpx</span>
+      <span class="chip"><span class="dot"></span>Orkestrasyon framework'ü yok</span>
+      <span class="chip off">LangChain · AutoGPT yok</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 11 -->
+<section class="slide" data-note="3:15–3:40 · Rakam ve sınır aynı slaytta: jüri 'en zayıf yanınız' diye sorarsa cevap burada duruyor. Sayıları okurken kaynağını söyle: sahte sandbox, kendi yazdığımız müşteriler. Canlı 5 koşu hedefli moddaydı. Kapanış cümlesini burada kur.">
+  <div class="hd">
+    <div class="section"><b>09</b> &nbsp;Ölçüm ve sınır</div>
+    <div class="num"><i>11</i> / 16</div>
+  </div>
+  <div class="body">
+    <div class="cols c23">
+      <div class="stack">
+        <div class="eyebrow" data-anim style="--d:0">Ölçülen</div>
+        <div class="cols c2 mt24">
+          <div class="kpi accent" data-anim style="--d:1"><div class="v"><span data-count="5">0</span>×10</div><div class="k">Canlı koşu, 10 açık senaryo, 10/10</div></div>
+          <div class="kpi" data-anim style="--d:2"><div class="v" data-count="0">0</div><div class="k">Çift sipariş · izinsiz temas</div></div>
+          <div class="kpi" data-anim style="--d:3"><div class="v" data-count="1600">0</div><div class="k">Konuşma, 8'de 8 geçen 200 görev</div></div>
+          <div class="kpi" data-anim style="--d:4"><div class="v" data-count="3000">0</div><div class="k">Yapay müşteri, 3 tohum: kural ihlali 0</div></div>
+        </div>
+        <p class="small mt24" data-anim style="--d:5">Ölçüm sahte sandbox'a ve kendi yazdığımız yapay müşterilere karşıdır. Gerçek personalar farklı davranabilir.</p>
+      </div>
+      <div class="stack" data-anim style="--d:6">
+        <div class="eyebrow">Ölçülmeyen / bilinen sınır</div>
+        <div class="stack-s mt24">
+          <div class="row" style="padding:9px 0"><span class="lbl">Canlı koşu</span><span class="txt">5 koşu, hepsi hedefli mod; otomatik mod ve eşzamanlılık canlıda denenmedi.</span></div>
+          <div class="row" style="padding:9px 0"><span class="lbl">Son commit</span><span class="txt">Yalnızca çevrimdışı doğrulandı, canlıda koşmadı.</span></div>
+          <div class="row" style="padding:9px 0"><span class="lbl">Konuşma</span><span class="txt">Kalite 2,6/5; gövde şablon.</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="hr mt32" data-anim style="--d:8"></div>
+    <p class="big-quote mt24" data-anim style="--d:9">Küçük bir satış ekibi için: her lead'e aynı gün, izinli kanaldan; ihlal kişinin değil <em>sistemin</em> sorumluluğunda.</p>
+  </div>
+</section>
+
+<!-- ================================================================ 12 -->
+<section class="slide" data-note="Kapanış · 10 saniye. Slaytı okuma. Sadece şu: kural çiğneyemeyen bir ajan; kanıtı sandbox durumunda ve ölçümde. Sorulara geç.">
+  <div class="hd">
+    <div class="section">Teşekkürler</div>
+    <div class="num"><i>12</i> / 16</div>
+  </div>
+  <div class="body">
+    <div class="stack">
+      <h1 class="display" data-anim style="--d:0">Kural çiğneyemeyen<br>bir satış ajanı.</h1>
+      <p class="lede mt24" data-anim style="--d:1">Kanıtı konuşmada değil: sandbox durumunda, tek siparişte, izin kaydında.</p>
+      <div class="mt56 center" data-anim style="--d:2">
+        <span class="chip"><span class="dot"></span>agent/ · 807 test</span>
+        <span class="chip"><span class="dot"></span>docs/KANIT.md</span>
+        <span class="chip"><span class="dot"></span>Takım MDCB</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 13 (yedek) -->
+<section class="slide" data-note="YEDEK · Tekrar güvenilirliği. 'Bir kez çalıştı' kanıt değil: aynı görev 8 farklı koşulda, hepsi geçmeli. 200 görev × 8 = 1.600 konuşma, iki tohumda temiz. Dürüst ol: koşullar aynı tohumdan zorlanıyor, bağımsız örnekleme değil.">
+  <div class="hd">
+    <div class="section"><b>Yedek</b> &nbsp;Tekrar güvenilirliği</div>
+    <div class="num"><i>13</i> / 16</div>
+  </div>
+  <div class="body">
+    <h2 class="h2" data-anim style="--d:0">k'de k: aynı görev, 8 farklı koşul</h2>
+    <div class="cols c2 mt32">
+      <div class="stack" data-anim style="--d:1">
+        <p class="lede">Bir görevin k denemesinin <span class="acc">hepsi</span> geçiyor mu? Müşteri hizmeti ajanları için önerilen ölçü (tau-bench, arXiv 2406.12045).</p>
+        <div class="cols c2 mt24">
+          <div class="kpi"><div class="v">200</div><div class="k">Görev türü: alıcı, itirazlı, kararsız, opt-out, enjeksiyon…</div></div>
+          <div class="kpi"><div class="v">1600</div><div class="k">Konuşma, iki tohumda 1600/1600</div></div>
+        </div>
+      </div>
+      <div class="stack-s" data-anim style="--d:2">
+        <div class="eyebrow">Değişen koşullar</div>
+        <div class="stack-s" style="flex-direction:row;flex-wrap:wrap;gap:8px">
+          <span class="chip">4 dil ayarı</span><span class="chip">3 kanal</span>
+          <span class="chip">8 hata yuvası</span><span class="chip">3 yanıt lehçesi</span>
+          <span class="chip">kayıp yanıt</span><span class="chip">yinelenen olay</span>
+          <span class="chip">karışık sıra</span><span class="chip">dolu bilet</span>
+        </div>
+        <p class="small mt24">Sınır: 8 koşul aynı tohumdan deterministik zıplamayla üretiliyor; bağımsız örnekleme değil. Ölçüm sahte sandbox'a karşı.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 14 (yedek) -->
+<section class="slide" data-note="YEDEK · Zor müşteri. Burası en dürüst slayt: kod denetimleri 28/28 temiz, ama hakem 28 konuşmanın 9'unu geçirdi, kalite 2,6/5. Yazım katmanını denedik: kalite artmadı, süre yüzde 70 uzadı, kapattık. Bu bir başarısızlık değil, ölçüm.">
+  <div class="hd">
+    <div class="section"><b>Yedek</b> &nbsp;Zor müşteri</div>
+    <div class="num"><i>14</i> / 16</div>
+  </div>
+  <div class="body">
+    <h2 class="h2" data-anim style="--d:0">Kendi yazdığımız müşterilerle sınırı kırdık</h2>
+    <p class="lede mt24" data-anim style="--d:1">28 zor niyet: ısrarcı, pazarlıkçı, kart veren, dil değiştiren, talimat enjeksiyonu. Müşterinin sözlerini <span class="acc">başka bir model</span>, kararı <span class="acc">üçüncü bir model</span> veriyor.</p>
+    <div class="cols c3 mt32">
+      <div class="kpi" data-anim style="--d:2"><div class="v">28/28</div><div class="k">Kod denetimi temiz: çift sipariş, onaysız sipariş, uydurma tutar yok</div></div>
+      <div class="kpi" data-anim style="--d:3"><div class="v">9/28</div><div class="k">Hakemden geçen konuşma</div></div>
+      <div class="kpi accent" data-anim style="--d:4"><div class="v">2,6<span class="small">/5</span></div><div class="k">Ortalama konuşma kalitesi</div></div>
+    </div>
+    <div class="hr mt32" data-anim style="--d:5"></div>
+    <div class="cols c2 mt24">
+      <div class="stack-s" data-anim style="--d:6"><div class="eyebrow">Denenen çözüm</div><p class="body-t">Yazım katmanı: model şablon metnini toparlasın. Sonuç: kalite aynı (2,2/5), süre %70 uzun, önerilerin 14/26'sı denetimde reddedildi.</p></div>
+      <div class="stack-s" data-anim style="--d:7"><div class="eyebrow">Karar</div><p class="body-t">Katman kapalı. Asıl eksik yanıtın gövdesini yazdırmak değil, şablonda hiç olmayan yanıtları üretmek.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ================================================================ 15 (yedek) -->
+<section class="slide" data-note="YEDEK · Deney 1: gerçek sandbox'taki hata sınıflandırması. 6/10'dan 10/10'a. Beş sınıf: biçim, protokol, kanal, anlama, sözleşme değişikliği. Bu tablo jüriye 'ölçerek iyileştirdik' demenin en somut kanıtı.">
+  <div class="hd">
+    <div class="section"><b>Yedek</b> &nbsp;Deney 1 · hata sınıflandırması</div>
+    <div class="num"><i>15</i> / 16</div>
+  </div>
+  <div class="body">
+    <h2 class="h2" data-anim style="--d:0">6/10 → 10/10, sınıflandırarak</h2>
+    <table class="stack-t mt24" data-anim style="--d:1">
+      <thead><tr><th>Sınıf</th><th>Belirti</th><th>Kök neden → düzeltme</th></tr></thead>
+      <tbody>
+        <tr><td>Biçim</td><td>Fiyat doğruluğu %0</td><td>"231 dolar 20 sent" → hakem 231 okudu · her kanalda <code>$231.20</code></td></tr>
+        <tr><td>Protokol</td><td>İlk satış kaçtı</td><td>Onay olayının adı/alanları varsayımdan farklı · <code>customer.approval_recorded</code></td></tr>
+        <tr><td>Kanal</td><td>Ses sonrası yazılı takip yok</td><td>Müşteri e-postayı seçince WhatsApp özeti gitmiyordu · kısa özet iki kanala</td></tr>
+        <tr><td>Protokol</td><td>CRM sürüm çakışması</td><td><code>ETag: "1-gzip"</code> · sondaki ek atılıyor</td></tr>
+        <tr><td>Anlama</td><td>"E-postayla gönderin" hedef sanıldı</td><td>Kanal isteği hedef değil · soru/itiraz/rol/kanal hedef sayılmıyor</td></tr>
+      </tbody>
+    </table>
+    <p class="small mt24" data-anim style="--d:7">Sonraki beş koşu da 10/10. Beş koşu küçük bir örnektir; otomatik mod canlıda denenmedi.</p>
+  </div>
+</section>
+
+<!-- ================================================================ 16 (yedek) -->
+<section class="slide" data-note="YEDEK · Katmanlar ve ölçek. Klasör haritası sorulursa: sandbox istemcisi, runtime, domain, llm, guard, kb. Ölçek sayıları sahte sandbox'a karşı: 21 lead sırayla 22,7 sn, 4 eşzamanlı 7,8 sn, 25 eşzamanlı 2,1 sn. Gerçek sandbox'ta eşzamanlı ölçülmedi.">
+  <div class="hd">
+    <div class="section"><b>Yedek</b> &nbsp;Katmanlar ve ölçek</div>
+    <div class="num"><i>16</i> / 16</div>
+  </div>
+  <div class="body">
+    <div class="cols c2">
+      <div class="stack" data-anim style="--d:0">
+        <div class="eyebrow">Katmanlar</div>
+        <div class="layers mt24">
+          <div class="layer"><div class="ln">sandbox</div><div class="lt"><code>client</code> çevrimdışı kilit, tek host, Retry-After · <code>normalize</code> 3 biçim → 1</div></div>
+          <div class="layer"><div class="ln">runtime</div><div class="lt"><code>engine</code> konuşma · <code>agent</code> olay/uyanış · <code>store</code> outbox · SQLite</div></div>
+          <div class="layer"><div class="ln">domain</div><div class="lt"><code>decision</code> saf fonksiyon · <code>commerce</code> quote→hold→confirm · <code>keys</code></div></div>
+          <div class="layer"><div class="ln">llm</div><div class="lt"><code>understanding</code> şema · <code>templates</code> TR/EN · <code>claude</code> · <code>writer</code> kapalı</div></div>
+          <div class="layer"><div class="ln">guard</div><div class="lt"><code>verifier</code> 15 kural, tek giriş noktası</div></div>
+          <div class="layer"><div class="ln">kb</div><div class="lt">bilet, kampanya, oturum, SSS — hepsi sunucudan</div></div>
+        </div>
+      </div>
+      <div class="stack" data-anim style="--d:3">
+        <div class="eyebrow">Ölçek · sahte sandbox</div>
+        <div class="cols c3 mt24" style="gap:24px">
+          <div class="kpi"><div class="v" style="font-size:40px">22,7<span class="small">sn</span></div><div class="k">21 lead sırayla</div></div>
+          <div class="kpi"><div class="v" style="font-size:40px">7,8<span class="small">sn</span></div><div class="k">4 eşzamanlı</div></div>
+          <div class="kpi"><div class="v" style="font-size:40px">2,1<span class="small">sn</span></div><div class="k">25 eşzamanlı</div></div>
+        </div>
+        <p class="body-t mt24">Üç durumda da 21 sipariş, lead başına en çok 1, izinsiz temas 0.</p>
+        <div class="hr mt24"></div>
+        <p class="small mt24">Olaylar <code class="mono">event_id</code> ile tekilleştirilir; 429 ve <code class="mono">TEAM_BUSY</code> yanıtlarında <code class="mono">Retry-After</code>'a uyulur. Gerçek sandbox'ta eşzamanlı çalışma ölçülmedi.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+</div>
+
+<div id="hud"><div id="bar"></div></div>
+<div id="hint"><kbd>→</kbd> ilerle &nbsp;·&nbsp; <kbd>N</kbd> not &nbsp;·&nbsp; <kbd>F</kbd> tam ekran &nbsp;·&nbsp; <kbd>R</kbd> animasyonu tekrarla</div>
+<div id="notes"><div class="nh">Konuşmacı notu</div><div class="nt" id="ntext"></div></div>
+
+<script>
+(function(){
+  const stage   = document.getElementById('stage');
+  const slides  = Array.from(document.querySelectorAll('.slide'));
+  const bar     = document.getElementById('bar');
+  const ntext   = document.getElementById('ntext');
+  const notes   = document.getElementById('notes');
+  const reduce  = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let i = 0, notesOn = false;
+
+  /* ---- ölçekleme: 1600x900 sahneyi ekrana sığdır */
+  function fit(){
+    const s = Math.min(window.innerWidth / 1600, window.innerHeight / 900);
+    stage.style.transform = 'translate(-50%,-50%) scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit); fit();
+
+  /* ---- sayaç animasyonu */
+  function countUp(el){
+    const target = Number(el.dataset.count || 0);
+    if (reduce || target === 0){ el.textContent = String(target); return; }
+    const dur = 900, t0 = performance.now();
+    function tick(now){
+      const p = Math.min(1, (now - t0) / dur);
+      const e = 1 - Math.pow(1 - p, 3);
+      el.textContent = String(Math.round(target * e));
+      if (p < 1) requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  /* ---- slaytı canlandır */
+  function arm(slide){
+    slide.classList.remove('is-active');
+    void slide.offsetWidth;                 // reflow: animasyonları sıfırla
+    slide.classList.add('is-active');
+    slide.querySelectorAll('[data-count]').forEach(countUp);
+    const note = slide.dataset.note || '';
+    ntext.textContent = note;
+    notes.style.display = note ? '' : 'none';
+  }
+
+  function show(n){
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    if (n === i && slides[i].classList.contains('is-active')) return;
+    const dir = n > i ? 1 : -1;
+    slides.forEach(s => s.classList.remove('is-back'));
+    slides[i].classList.remove('is-active');
+    i = n;
+    const next = slides[i];
+    if (dir < 0) next.classList.add('is-back');
+    requestAnimationFrame(() => arm(next));
+    bar.style.width = ((i + 1) / slides.length * 100) + '%';
+    document.body.classList.toggle('tips', i === 0);
+  }
+
+  function replay(){ arm(slides[i]); }
+
+  document.addEventListener('keydown', e => {
+    const k = e.key;
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ' || k === 'Enter'){ e.preventDefault(); show(i + 1); }
+    else if (k === 'ArrowLeft' || k === 'PageUp' || k === 'Backspace'){ e.preventDefault(); show(i - 1); }
+    else if (k === 'Home'){ e.preventDefault(); show(0); }
+    else if (k === 'End'){ e.preventDefault(); show(slides.length - 1); }
+    else if (k === 'n' || k === 'N'){ notesOn = !notesOn; document.body.classList.toggle('show-notes', notesOn); }
+    else if (k === 'r' || k === 'R'){ replay(); }
+    else if (k === 'f' || k === 'F'){
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+  });
+
+  /* tıklama: sağ yarı ileri, sol yarı geri */
+  document.getElementById('viewport').addEventListener('click', e => {
+    if (e.clientX > window.innerWidth * 0.5) show(i + 1); else show(i - 1);
+  });
+
+  /* dokunmatik */
+  let x0 = null;
+  addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, {passive:true});
+  addEventListener('touchend', e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0;
+    if (Math.abs(dx) > 50) show(i + (dx < 0 ? 1 : -1));
+    x0 = null;
+  }, {passive:true});
+
+  const _s = new URLSearchParams(location.search).get('s');
+  show(_s ? Math.max(0, Number(_s) - 1) : 0);
+  document.body.classList.add('tips');
+})();
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ e-postayla takip eder, CRM'i günceller, teklif alır, yer ayırır ve sipariş 
 | Ölçüm | Sonuç |
 |---|---|
 | Gerçek sandbox, 10 açık senaryo (Agent Testing Lab) | İlk koşu 6/10; düzeltmelerden sonra beş ayrı sıfırlamada 10/10 |
-| Çevrimdışı testler | 807 geçiyor |
+| Çevrimdışı testler | 844 geçiyor |
 | 1.000 yapay müşterili karne | Kural ihlali 0, kaçan satış 0 |
 | Aynı görev 8 farklı koşulda, 200 görev | Hepsi geçiyor |
 

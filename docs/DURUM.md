@@ -94,3 +94,24 @@ python evals/reliability.py 200 8 1
 python evals/replay.py lead_014 "Buyrun." "Fiyat ne kadar?"
 python run.py doctor
 ```
+
+## Gerçek sandbox: toplu canlı koşular (29 Kasım öğleden sonra)
+
+Organizatörün canlı API'si açıldıktan sonra rastgele seçilen yeni müşterilerle toplu koşular yapıldı
+(`python evals/live_batch.py <adet> <eşzamanlılık>`, yalnızca kullanıcının izniyle). Öğrenilenler:
+
+- Simülatör, segmentten bağımsız olarak sık sık "Founder Pass ile yatırımcı görüşmesi garanti mi?" diye açıyor.
+  Soruda bilet adı geçmesi bileti değiştirmemeli; ilk koşuda üç operatöre Founder Pass satıldı, düzeltildi.
+- Aynı run'da iki ajan süreci aynı anda çalışırsa birbirinin sesli oturumuna tur gönderiyor
+  (`IDEMPOTENCY_CONFLICT`, yarım kalan görüşmeler). Hedefli mod artık yalnızca kendi müşterilerine bakıyor;
+  yine de aynı run'da tek süreç çalıştırılmalı.
+- Müşteri telefonu bir istekle açtığında ("kısa tutalım", "WhatsApp'tan yazın") ilk turda o yanıtlanıyor;
+  "kötü bir zaman mı?" sorusu müşteriyi isteğini yinelemeye zorluyordu.
+- "Networking sektörüme uygun mu?" ve iade sorularında "kayıtlarımda yok" yanıtı kanal kapatmaya yol açtı;
+  hedef kitle ve iade koşulu artık açıkça söyleniyor.
+- Yatırımcı personalarının bütçesi Investor Pass fiyatının ($549) altında kalıyor; bu segmentte satış çıkmadı.
+- 429 görülmedi (aynı anda 4–6 müşteri, dakikada yaklaşık 160–200 istek).
+- Run `dev` türünde ve `POST /runs/{run_id}/reset` ile başlangıç kaydına dönüyor; kullanıcının isteğiyle
+  bir kez sıfırlandı ve son kodla yeniden koşuldu.
+- Anlama katmanı Claude yerine OpenAI uyumlu bir API ile de çalışıyor (`KOPRU_LLM_BACKEND=openai`,
+  `llm/openai_compat.py`); aynı istem, şema ve birleştirme kuralları kullanılıyor.

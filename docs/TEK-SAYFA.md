@@ -22,7 +22,7 @@ mesaj → temizle → anla (Claude, JSON şema) → karar (kod) → yaz (şablon
 | Ölçüm | Sonuç |
 |---|---|
 | Gerçek sandbox, 10 açık senaryo | İlk koşu 6/10; düzeltmelerden sonra beş sıfırlamada 10/10 (28 ve 29 Kasım) |
-| Çevrimdışı testler | 807 geçiyor |
+| Çevrimdışı testler | 844 geçiyor |
 | 1.000 yapay müşteri (kural tabanlı anlayıcıyla, 3 tohum) | Kural ihlali 0, kaçan satış 0 |
 | Aynı müşteri 8 farklı koşulda, 200 görev | 200'ü de 8'de 8 |
 | Müşteriyi anlama, 16 zor cümle | Claude 16, kurallar 12 |

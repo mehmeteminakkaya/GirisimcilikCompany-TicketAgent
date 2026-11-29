@@ -15,3 +15,6 @@ __pycache__/
 .pytest_cache/
 
 .kesif/
+
+# Sunum hazırlığında oluşan geçici dosyalar
+docs/_qa/

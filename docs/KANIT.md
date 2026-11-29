@@ -63,7 +63,7 @@ deneyi; önce ve sonra sonuçları.
 
 | Araç | Ne ölçer | Komut |
 |---|---|---|
-| Çevrimdışı testler (807) | Kurallar, senaryolar, kaos, zor müşteriler, denetim bulguları, politika konuşmaları | `python -m pytest -q` |
+| Çevrimdışı testler (844) | Kurallar, senaryolar, kaos, zor müşteriler, denetim bulguları, politika konuşmaları | `python -m pytest -q` |
 | Karne (kural tabanlı anlayıcıyla) | 1.000 rastgele yapay müşteri: 22 lead, 19 soru ve itiraz türü, 2 dil, 3 kanal, hata enjeksiyonu | `python evals/scorecard.py 1000 <tohum>` |
 | Tek vaka dökümü | Karnede kaçan bir müşterinin tüm konuşması | `python evals/scorecard.py one <tohum> <no>` |
 | Model kontrolü | 16 zor cümlede Claude ile kuralların karşılaştırması | `python evals/llm_check.py` |
