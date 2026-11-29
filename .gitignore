@@ -15,3 +15,19 @@ __pycache__/
 .pytest_cache/
 
 .kesif/
+
+# Demo sitesi (üretilen dosyalar)
+node_modules/
+demo/dist/
+demo/public/pyodide/
+demo/public/py/site.zip
+demo/v1-yedek/
+
+demo/shots/
+demo/v2-yedek/
+demo/v3-yedek/
+demo/public/film/
+demo/film/out/
+demo/film/tex/
+demo/film/web/
+demo/qr/.tmp
