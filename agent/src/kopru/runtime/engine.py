@@ -34,6 +34,7 @@ _ASKING = {M.PROBE: "discovery", M.OFFER_HOLD: "offer_hold", M.ASK_CONFIRM: "ord
 _ANSWER_TOPICS = ("includes", "payment", "contact", "invoice", "visa", "refund", "speakers", "venue", "dates", "eligibility", "availability",
                   "program", "audience", "who")
 _PROBLEM_KINDS = ("sold_out", "not_eligible", "confirm_missing")
+_OPEN_TIER = "pass_community"  # girişimcilik ekosistemine ilgi duyan her profesyonele açık bilet
 _NO_MORE_OFFERS = ("bir daha sormayin", "bir daha da sormayin", "tekrar sormayin", "sormayin artik", "teklif etmeyin",
                    "israr etmeyin", "ayirmayin", "ayirtmayin", "yer ayirma", "don't reserve", "do not reserve",
                    "don't ask me", "do not ask me", "stop asking", "don't ask again", "stop offering", "stop pushing")
@@ -86,6 +87,7 @@ class Engine:
         self._kb, self.commerce, self.store, self.settings = kb, commerce, store, settings
         self.understander = understander or RuleUnderstander()
         self.writer = writer  # isteğe bağlı yazım katmanı (llm/writer.py); None ise şablon olduğu gibi gider
+        self._tier_fit_note: str | None = None  # _apply_slots'un aynı turda açtırdığı ekip notu (await'siz okunur)
         self.greeted_now: set[str] = set()  # bu turda selamı ayrıca verilen müşteriler (agent._voice_call)
         self._acks: dict[tuple[str, str], str] = {}
         self._cores: dict[tuple[str, str], str] = {}  # kanaldaki son şablon metni (tekrar denetimi için)
@@ -329,7 +331,10 @@ class Engine:
         parts: list[tuple[str, dict]] = []
         if u.wants_language:
             parts.append((M.ACK, {"kind": "language"}))
+        self._tier_fit_note = None
         self._apply_slots(ctx, u, parts, pending, text)
+        if self._tier_fit_note:
+            reply.after.append({"do": "followup_task", "summary": self._tier_fit_note})
         if ctx.quantity > 10:
             ctx.handoff = {"reason": "10'dan fazla bilet talebi", "request": text[:300]}
             reply.after.append({"do": "handoff"})
@@ -434,6 +439,14 @@ class Engine:
                 parts.append((M.OBJECTION, {"type": "think"}))
             else:
                 steps = await self._next_step(ctx)
+                if (reactive and steps == [(M.PROBE, {})] and "tier_id" in u.slots
+                        and all(m == M.ANSWER and p.get("topic") == "eligibility" for m, p in reactive)):
+                    # Müşteri bileti adıyla anıp uygunluğunu sordu ("Investor Pass alabilir miyim?"): keşif ya da
+                    # "paylaşayım mı" sorusu atlanır; öneri (uygunluk kuralıyla birlikte), fiyat ve teklif söylenir.
+                    ctx.probed = True
+                    steps = await self._next_step(ctx)
+                if any(move == M.RECOMMEND for move, _ in steps):
+                    parts = [p for p in parts if not (p[0] == M.ANSWER and p[1].get("topic") == "eligibility")]
                 if reactive and steps == [(M.PROBE, {})]:
                     # Az önce bir soruyu yanıtladık: ardına ilgisiz bir keşif sorusu yapıştırmak yerine ilerlemeyi
                     # müşteriye bırakan tek soru sorulur. Fiyat bu turda zaten söylendiyse "fiyatı paylaşayım mı"
@@ -474,6 +487,33 @@ class Engine:
             u.slots.pop("segment", None)
             u.purchase = "none"  # "hemen kesin" isteği reddedilen bilet içindir; başka bilete yer ayırma sayılmaz
             parts.append((M.PROBLEM, {"kind": "not_eligible", "tier": asked_tier}))
+        # Müşteri kendi rolünü söyledi ve başka bir profile tanımlı bir bileti adıyla istiyor (örneğin "kurucu
+        # değilim, şirkette çalışıyorum" diyen biri Founder Pass istiyor). Onay gerektiren biletlerde uygunluğa
+        # organizatör karar verir; onay gerektirmeyen bilette böyle bir denetim yoktur, bu yüzden ajan bileti
+        # değiştirmez: durumu söyler, beyan edilen role uyan bileti önerir ve talebi bir kez ekibe not eder.
+        tier_fit: tuple[str, dict] | None = None
+        declared = u.slots.get("segment") or (ctx.segment if ctx.segment_source == "customer" else None)
+        named, fit = u.slots.get("tier_id"), recommend_tier(declared) if declared else None
+        startup_team = _has_any(fold(text), ("startup", "start-up", "girisim", "scale-up", "kurucu ortag", "co-founder",
+                                             "cofounder"))
+        if (named and fit and named != fit and named != _OPEN_TIER and self._kb().tier(named)
+                and not self._kb().requires_approval(named) and not startup_team):
+            u.slots.pop("tier_id")
+            u.purchase = "none"
+            if ctx.tier_id != fit and "segment" not in u.slots:
+                ctx.tier_id = fit
+                ctx.recommended = ctx.price_presented = ctx.hold_offered = False
+            told = any(t["speaker"] == "agent" and ("farklı bir profil için tanımlı" in t["text"]
+                                                    or "defined for a different profile" in t["text"])
+                       for t in ctx.transcript)
+            tier_fit = (M.ANSWER, {"topic": "tier_fit", "tier": named})
+            u.questions = [q for q in u.questions if q != "eligibility"]
+            if "recommend" not in u.questions:
+                u.questions.append("recommend")
+            if not told:
+                self._tier_fit_note = (
+                    f"Müşteri {self._kb().tier_name(named)} istedi; kendi beyan ettiği rol: {declared}. Ajan bileti "
+                    f"değiştirmedi ve {self._kb().tier_name(fit)} önerdi. Ekipten değerlendirme gerekli.")
         tier_id = u.slots.get("tier_id")
         if tier_id and tier_id != ctx.tier_id and self._kb().tier(tier_id):
             ctx.tier_id = tier_id
@@ -485,6 +525,10 @@ class Engine:
             ctx.tier_id = recommend_tier(segment)
             ctx.recommended = ctx.price_presented = ctx.hold_offered = False
             parts.append((M.ACK, {"kind": "segment"}))
+        elif segment:
+            ctx.segment_source = "customer"  # kayıttaki rolü müşteri kendi sözüyle doğruladı
+        if tier_fit:
+            parts.append(tier_fit)
         if "budget_usd" in u.slots:
             ctx.budget_usd, ctx.budget_source = float(u.slots["budget_usd"]), "customer"
         quantity = u.slots.get("quantity")
@@ -620,6 +664,12 @@ class Engine:
             await self._kb().refresh_live(self.commerce.client)
         if "matchmaking" in topics:
             out.append(self._matchmaking_part(ctx))
+        if "recommend" in topics and ctx.tier_id:
+            # "Bana hangi bilet uygun?": keşif sorusuyla karşılık verilmez, öneri doğrudan söylenir. Öneri cümlesi
+            # onay gerektiren bilette uygunluk kuralını da içerir; aynı kural ayrıca yinelenmez.
+            ctx.probed = ctx.recommended = True
+            out.append((M.RECOMMEND, {}))
+            topics.discard("eligibility")
         for topic in _ANSWER_TOPICS:
             if topic in topics:
                 out.append((M.ANSWER, {"topic": topic}))
@@ -815,7 +865,8 @@ class Engine:
                 ctx.handoff = {"reason": "uygunluk koşulu karşılanmadı; satılabilecek başka bilet yok", "request": ""}
                 reply.after.append({"do": "handoff"})
         drop = (M.RECOMMEND, M.PRICE, M.OFFER_HOLD, M.ASK_CONFIRM, M.BUDGET, M.PROBE, M.PROBLEM, M.NOT_IN_RECORDS)
-        kept = [(move, p) for move, p in parts if move not in drop and not (move == M.ACK and p.get("kind") == "segment")]
+        kept = [(move, p) for move, p in parts
+                if move not in drop and not (move == M.ACK and p.get("kind") in ("segment", "share_offer"))]
         return kept + [(M.PROBLEM, {"kind": "not_eligible", "tier": tier, "again": again, "alt": None if again else alt})]
 
     def _with_writer(self, ctx: LeadContext, channel: str, text: str, moves: list[str], facts: T.Facts, end: bool) -> str | None:

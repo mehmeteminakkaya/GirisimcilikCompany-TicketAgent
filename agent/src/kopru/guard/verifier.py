@@ -65,6 +65,7 @@ _ACK_BANNED = (
     "garanti", "guarantee", "promise", "soz ver", "dahil", "includ", "indirim", "discount", "ucretsiz", "free",
     "bedava", "kesin", "definitely", "certain", "siparis", "order", "onay", "confirm", "approv", "odeme", "payment",
     "ayir", "reserv", "iade", "refund", "hemen", "hurry", "insan", "human", "will ", "'ll", "going to", "ecek", "acak",
+    "eceg", "acag",
     "pass", "kayit", "record", "http", "www", "@",
     # Bağımsız denetimde bu listeyi aşan iddia kalıpları ("tanışmanız sağlanır", "uçak biletiniz bizden",
     # "biletinizi kestim", "bilet elli dolar", "vizeniz çıkar", "her kurucu bir yatırımcıyla tanışır"):
@@ -94,6 +95,12 @@ def ack_ok(ack: str, lang: str, channel: str) -> bool:
     # içermek zorundadır; içermeyen cümle ne kadar masum görünse de kullanılmaz.
     if not any(m in folded for m in ACK_MARKERS):
         return False
+    # Özel ad taşıyamaz: müşterinin andığı bir kişiyi ("X'in konuşmasını merak etmeniz doğal"), şehri ya da kurumu
+    # yinelemek o bilgiyi doğrulamış gibi görünür. Cümle başındaki büyük harf ve İngilizce "I" bunun dışındadır.
+    for word in ack.split()[1:]:
+        bare = re.split(r"['’]", word.strip(".,;:!\"()"))[0]
+        if bare[:1].isupper() and bare not in ("I", "İstanbul", "Istanbul"):  # etkinliğin şehri yayımlanmış bilgidir
+            return False
     return detect_language(ack, lang) == lang
 
 

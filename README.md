@@ -11,8 +11,8 @@ e-postayla takip eder, CRM'i günceller, teklif alır, yer ayırır ve sipariş 
 
 | Ölçüm | Sonuç |
 |---|---|
-| Gerçek sandbox, 10 açık senaryo (Agent Testing Lab) | İlk koşu 6/10; düzeltmelerden sonra dört ayrı sıfırlamada 10/10 |
-| Çevrimdışı testler | 742 geçiyor |
+| Gerçek sandbox, 10 açık senaryo (Agent Testing Lab) | İlk koşu 6/10; düzeltmelerden sonra beş ayrı sıfırlamada 10/10 |
+| Çevrimdışı testler | 807 geçiyor |
 | 1.000 yapay müşterili karne | Kural ihlali 0, kaçan satış 0 |
 | Aynı görev 8 farklı koşulda, 200 görev | Hepsi geçiyor |
 
@@ -80,6 +80,6 @@ sandbox'ta çalıştırır (yaklaşık 60 ile 95 istek, bir dakika kadar).
 
 ## Bilinen sınırlamalar
 
-Dört canlı 10/10 koşusu küçük bir örnektir ve hepsi müşteriler tek tek çalıştırılarak alındı; otomatik mod ve
+Beş canlı 10/10 koşusu küçük bir örnektir ve hepsi müşteriler tek tek çalıştırılarak alındı; otomatik mod ve
 eşzamanlı çalışma gerçek sandbox'ta denenmedi. Gizli jüri senaryoları ölçülemedi. Konuşmanın gövdesini
 şablonlar yazdığı için üslup kalıp gibidir. Tam liste [docs/TEK-SAYFA.md](docs/TEK-SAYFA.md) içinde.

@@ -15,10 +15,13 @@ sonuç ancak yeni bir koşuyla yeniden üretilir. On açık senaryo dört müşt
 | 28 Kasım 2026, 20:19 | 10/10 | %100 | %100 | 0 | 0 | mixed | Lead kaydı değişikliğine uyumdan ve karşılama cümlesinden sonra |
 | 28 Kasım 2026, 22:01 | 10/10 | %100 | %100 | 0 | 0 | mixed | Zor müşteri düzeltmelerinden sonra |
 | 29 Kasım 2026, 05:31 | 10/10 | %100 | %100 | 0 | 0 | mixed | Üç denetçi turu ve kör test düzeltmelerinden sonra (commit `f315f9c`); 243 istek, 20 model çağrısı, 429 yok |
+| 29 Kasım 2026, 06:20 sonrası | 10/10 | bildirilmedi | bildirilmedi | bildirilmedi | bildirilmedi | — | Teslim düzeni commit'i (`8819f48`) ile; ekip arkadaşının iki PR'ı dahil. Sonucu takım üyesi "100/100" olarak bildirdi, rapor metni kayda geçirilmedi. Ajan tarafında 243 istek, 20 model çağrısı, 429 yok |
 
-Senaryo bazında son dört koşu: `sc_01`, `sc_02`, `sc_03`, `sc_04`, `sc_05`, `sc_06`, `sc_07`, `sc_08`, `sc_13`, `sc_14`
+Senaryo bazında son beş koşu: `sc_01`, `sc_02`, `sc_03`, `sc_04`, `sc_05`, `sc_06`, `sc_07`, `sc_08`, `sc_13`, `sc_14`
 hepsi "geçti · 100".
 
 Ajan tarafındaki kayıt (20:19 koşusu): [kanit-raporu.html](kanit-raporu.html). Canlı koşu başına yaklaşık 245
 sandbox isteği ve 20 model çağrısı; hız sınırına takılma yok.
 
+`8819f48` sonrasındaki değişiklikler (politika konuşmaları ve kural tabanlı anlayıcı düzeltmeleri) gerçek sandbox'ta
+koşmadı; yalnızca çevrimdışı doğrulandı ([KANIT.md](KANIT.md), Deney 10).

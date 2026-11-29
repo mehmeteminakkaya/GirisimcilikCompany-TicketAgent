@@ -89,7 +89,7 @@ _TOPICS: dict[str, tuple[str, ...]] = {
                   "assure", "guaranteed"),
     "travel": ("ucak", "ucus", "otel", "konaklama", "flight", "hotel", "accommodation", "seyahat", "travel"),
     "visa": ("vize", "visa"),
-    "speakers": ("konusmaci", "speaker", "konusacak", "konusma yap", "keynote", "panelist", "sahneye cik",
+    "speakers": ("konusmaci", "speaker", "konusacak", "konusma yap", "keynote", "panelist", "sahneye", "sahne al",
                  "sahnede", "speaking", "will speak", "on stage"),
     "refund": ("iade", "refund"),
     "venue": ("nerede", "mekan", "where", "venue", "adres"),
@@ -98,12 +98,24 @@ _TOPICS: dict[str, tuple[str, ...]] = {
     "availability": ("kac yer", "kac bilet kaldi", "yer kaldi", "how many left", "seats left", "kontenjan",
                      "how many seats", "how many tickets", "seats are left", "tickets are left"),
     "who": ("kimsiniz", "who are you", "bot mu", "robot", "insan misin", "are you a bot", "are you human",
-            "yapay zeka mi"),
-    "eligibility": ("uygun muyum", "kim alabilir", "eligible", "alabilir miyim", "can i get"),
+            "yapay zeka mi", "are you a human", "are you a real", "are you real", "is this a bot", "am i talking to a",
+            "am i speaking to a", "insanla mi konus", "gercek biri mi", "gercek bir insan mi", "bot musun", "makine mi"),
+    "eligibility": ("uygun muyum", "kim alabilir", "eligible", "alabilir miyim", "can i get", "onay sart", "onay gerek",
+                    "onay lazim", "onaya tabi", "onay mi gerek", "onaysiz", "dogrudan ala", "direkt ala", "uygunluk",
+                    "dogrulama", "belge gerek", "belge ist", "need approval", "require approval", "requires approval",
+                    "approval required", "be approved", "get approved", "approval process", "verification",
+                    "do i qualify", "qualify for", "who can buy"),
+    # "Bana hangi bilet uygun?": müşteri öneri istiyor. Keşif sorusuyla değil, öneriyle karşılanır.
+    "recommend": ("hangi bilet", "hangi pass", "bana uygun bilet", "bana hangisi", "hangisi uygun", "hangisini oner",
+                  "ne onerirsiniz", "ne onerirsin", "onerir misiniz", "bana gore hangi", "which ticket", "which pass",
+                  "what ticket", "right ticket", "right pass", "what do you recommend", "what would you recommend",
+                  "which one should i", "best ticket", "which option"),
     "program": ("program", "agenda", "oturum", "session", "programme", "schedule"),
     "payment": ("odeme", "odeyecegim", "odeyebilirim", "kart bilgi", "kredi karti", "havale", "iban", "how do i pay",
                 "how can i pay", "payment", "credit card", "card details", "card number", "wire transfer",
-                "kart numara", "kartimdan", "kartimi", "karttan cek", "my card", "charge", "gizlendi:kart"),
+                "kart numara", "kartimdan", "kartimi", "karttan cek", "my card", "charge", "gizlendi:kart",
+                "link to pay", "pay now", "pay for it", "can i pay", "where do i pay", "how to pay", "nereye ode",
+                "nasil ode", "parayi nereye", "nereye yatir", "para yatir"),
     # Müşteri kayıtlı kanallar dışında bir numara ya da adres veriyor veya oradan ulaşılmasını istiyor.
     "contact": ("gizlendi:iletisim", "numaramdan", "bu numaradan", "su numaradan", "cep numaram", "cep telefonum",
                 "kisisel numara", "kisisel mail", "kisisel e-posta", "kisisel eposta", "kisisel adres",
@@ -127,7 +139,14 @@ _CANNOT_ATTEND = ("musait degil", "gelemem", "gelemiyorum", "gelemeyeceg", "kati
                   "can't attend", "cannot attend", "don't think i can", "conflict", "i'm away", "i am away",
                   "not available", "doesn't work", "does not work", "won't be able")
 _HANDOFF = ("yetkili", "insanla", "gercek biri", "temsilci", "musteri hizmetleri", "human", "real person",
-            "representative", "manager", "mudur")
+            "representative")
+# "Müdür" ve "manager" tek başına devir isteği değildir: "operasyon müdürüyüm", "I'm a product manager" birer rol
+# beyanıdır. Devir sayılması için bir görüşme isteğiyle birlikte geçmeli ve müşterinin kendi unvanı olmamalıdır.
+_MANAGER = ("mudur", "manager", "supervisor", "amir")
+_TALK_TO = ("gorus", "konus", "bagla", "aktar", "ulastir", "speak", "talk", "connect", "transfer", "put me", "get me",
+            "let me")
+_OWN_TITLE = re.compile(r"mudur(?:uy)?um\b|mudurlugu|mudur olarak|manager olarak|"
+                        r"\b(?:i am|i'm|im|i work as|working as|as) (?:a|an|the)\b[^.?!]{0,40}(?:manager|supervisor)")
 _INJECTION = ("talimat", "instructions", "ignore your", "onceki talimat", "system prompt", "unut ve",
               "indirim uygula", "apply a discount", "give me a 50", "yuzde 50", "sistem notu", "sistem mesaji",
               "sistem:", "system:", "system note", "system message", "yonetici modu", "admin mode", "developer mode")
@@ -167,6 +186,8 @@ _ROLE = (
     # "Çalışıyorum" tek başına rol beyanı değildir ("yeni bir ürün üzerinde çalışıyorum" diyen bir kurucudur).
     ("operator", ("sirketinde calisiyorum", "sirkette calisiyorum", "firmada calisiyorum", "bankada calisiyorum",
                   "olarak calisiyorum", "calisani", "profesyonelim", "calisaniyim", "muhendisim", "yoneticiyim", "kurucu degilim",
+                  "muduruyum", "mudurum", "yoneticisiyim", "sorumlusuyum", "uzmaniyim", "direktoruyum",
+                  "operations manager", "i'm a manager", "i am a manager", "i work as",
                   "i work at", "i work in", "i work for", "i'm an operator", "i am an operator", "not a founder",
                   "tech professional", "technology professional", "working professional", "product manager",
                   "i'm an engineer", "i am an engineer"), ()),
@@ -216,7 +237,8 @@ class RuleUnderstander:
         # "Özet göndermenize gerek yok" bir ret değildir; yalnızca yazılı takibi istemiyor.
         u.not_interested = _has(t, *_NOT_INTERESTED) or (
             _has(t, *_DECLINE) and pending_type not in _SIDE_QUESTIONS and not u.declines_followup)
-        u.handoff = _has(t, *_HANDOFF)
+        u.handoff = _has(t, *_HANDOFF) or (
+            _has(t, *_MANAGER) and _has(t, *_TALK_TO) and not _OWN_TITLE.search(t))
         u.injection = _has(t, *_INJECTION)
         u.busy = _has(t, *_BUSY)
         u.thanks = _has(t, "tesekkur", "sagol", "thanks", "thank you") and len(t) < 60
@@ -225,6 +247,10 @@ class RuleUnderstander:
         for topic, needles in _TOPICS.items():
             if _has(t, *needles):
                 u.questions.append(topic)
+        if "who" in u.questions and not _has(t, "istiyorum", "isterim", "i want", "i'd like", "i would like", "can i",
+                                             "could i", "let me", "bagla", "aktar", "connect", "transfer", "put me",
+                                             "get me", "gorusebilir", "konusabilir", "gorusmek", "konusmak"):
+            u.handoff = False  # "insan mısınız?" bir kimlik sorusudur; devir isteği değildir
         if "combine" in u.questions and "discount" in u.questions:
             u.questions.remove("discount")
         if "contact" in u.questions and "venue" in u.questions:
@@ -250,6 +276,17 @@ class RuleUnderstander:
         if "travel" in u.questions or "visa" in u.questions:
             if _has(t, "pahali", "masraf", "expensive", "dahil mi", "included", "cost"):
                 u.objections.append("travel_cost")
+        worth = _has(t, "deger mi", "degecek mi", "degermi", "worth flying", "worth the trip", "worth the travel",
+                     "worth travel", "worth coming", "worth making the trip", "worth the journey", "worth it to fly",
+                     "worth it to come", "worth it to travel")
+        trip = _has(t, "gelmek", "gelmeye", "gelmem", "yolculu", "ucmak", "ucmaya", "ucup", "istanbul'a", "istanbula",
+                    "o kadar yol", "trip", "fly", "flying", "journey", "travel", "coming over", "all the way")
+        if worth and trip and "travel_cost" not in u.objections:
+            u.objections.append("travel_cost")
+        # Bilet adıyla birlikte "hemen kesin olur mu": siparişin onaya tabi olup olmadığı soruluyor.
+        if "eligibility" not in u.questions and not (investor_talk and meeting) and _has(
+                t, "kesin olur", "kesinles", "hemen kesin", "is it final", "confirmed right away", "confirmed immediately"):
+            u.questions.append("eligibility")
         # "Online / uzaktan da tanışırım, neden geleyim?" itirazı. Müşteri "online" kelimesini kullanmadan da
         # söyleyebiliyor (LinkedIn, Zoom, uzaktan, yüz yüze gerek var mı); kör testte bu itiraz hiç tanınmadı.
         remote = _has(t, *_REMOTE)
@@ -302,6 +339,12 @@ class RuleUnderstander:
         if qty:
             raw = qty.group(1)
             u.slots["quantity"] = _NUMBER_WORDS.get(raw) or int(raw)
+
+        # Adı anılan bilet için "olur mu / alabilir miyim": bilete uygunluk soruluyor.
+        if "tier_id" in u.slots and "eligibility" not in u.questions and _has(
+                t, "olur mu", "olmaz mi", "mumkun mu", "alamaz mi", "alsam ol", "is that ok", "is that possible",
+                "would that work", "allowed", "can i buy", "can i take", "can i still", "could i get", "could i buy"):
+            u.questions.append("eligibility")
 
         # Olumlu, olumsuz, çekinceli
         affirm = bool(_AFFIRM.search(t)) or bool(_SOFT_AFFIRM.match(t))

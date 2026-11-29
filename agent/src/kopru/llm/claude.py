@@ -194,6 +194,12 @@ def merge(base: Understanding, d: dict[str, Any], pending_type: str | None, text
             u.questions.append(topic)
     if "contact" in u.questions and "venue" in u.questions:
         u.questions.remove("venue")
+    # "Bana hangi bilet uygun?" kurallarla kesin saptanır. Şemada karşılığı olmadığı için model bunu "başka soru"
+    # sayabilir; tek soru buysa "kayıtlarımda yok" denmez, öneri söylenir.
+    if "recommend" in base.questions and "recommend" not in u.questions:
+        u.questions.append("recommend")
+        if text.count("?") <= 1:
+            u.other_question = False
     if "investor_guarantee" in u.objections and "guarantee" not in u.questions:
         u.questions.append("guarantee")
     if "online_value" in u.objections:

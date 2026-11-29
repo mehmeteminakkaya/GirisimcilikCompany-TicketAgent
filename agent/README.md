@@ -56,7 +56,7 @@ python evals/transcript.py lead_004 stated_role=operator dialect=docs
 | `src/kopru/guard/` | Doğrulayıcı: giden her metni 15 kurala karşı denetler |
 | `fake_sandbox/` | Sahte sandbox, seed, üç yanıt biçimi (`dialects.py`), script'li yapay müşteriler, hata enjeksiyonu |
 | `evals/` | Çevrimdışı: `scorecard.py` (1.000 müşteri), `reliability.py` (8 koşul), `replay.py`, `transcript.py`, `report.py`. Claude API'si kullanan: `llm_check.py`, `adversarial.py`. Gerçek sandbox'a giden (yalnızca izinle): `live_*.py` |
-| `tests/` | Birim, sözleşme, senaryo, kaos, zor müşteri ve denetim bulgusu testleri |
+| `tests/` | Birim, sözleşme, senaryo, kaos, zor müşteri, denetim bulgusu ve politika konuşması testleri |
 
 ## Komut satırı
 

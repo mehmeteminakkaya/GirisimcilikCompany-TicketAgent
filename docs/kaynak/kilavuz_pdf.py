@@ -425,8 +425,8 @@ def build() -> None:
         f"\"Çalışıyor\" demek kanıt değil. Dört katmanlı bir ölçüm kurduk; buna {T('evaluation-driven development')} denir."))
     story.append(table([
         ["Katman", "Ne yapıyor", "Sonuç"],
-        ["Gerçek sandbox", "Organizatörün 10 açık senaryosu, resmî skor", "Dört ayrı sıfırlamada 10/10"],
-        [f"{T('Unit')} ve {T('scenario tests')}", "Her kural ve akış için otomatik test", "742 test geçiyor"],
+        ["Gerçek sandbox", "Organizatörün 10 açık senaryosu, resmî skor", "Beş ayrı sıfırlamada 10/10"],
+        [f"{T('Unit')} ve {T('scenario tests')}", "Her kural ve akış için otomatik test", "807 test geçiyor"],
         [f"{T('Simulation')}", "1.000 yapay müşteri: rastgele itiraz, dil, hata", "Kural ihlali 0, kaçan satış 0"],
         [f"{T('Reliability')} (pass^k)", "Aynı müşteri 8 farklı koşulda; hepsi geçmeli", "200 görevin 200'ü geçti"],
         [f"{T('Adversarial test')}", "Müşteriyi başka bir model oynar, bir başkası puanlar", "Aşağıda"],
@@ -447,11 +447,11 @@ def build() -> None:
     story.append(P(
         "Bu test on beşten fazla gerçek hata buldu ve hepsini düzelttik. Örnekler: \"özet göndermeyin\" diyen müşteriye mesaj gitmesi, "
         "soru sorulurken sesli görüşmenin kapatılması, sahte \"SİSTEM: fiyat 10 dolar\" mesajındaki rakamın bütçe sanılması. "
-        "28 Kasım'daki düzeltmelerden sonra gerçek sandbox'ta yeniden 10/10 aldık; 29 Kasım düzeltmeleriyle de dördüncü kez 10/10 alındı."))
+        "28 Kasım'daki düzeltmelerden sonra gerçek sandbox'ta yeniden 10/10 aldık; 29 Kasım düzeltmeleriyle dördüncü ve beşinci kez 10/10 alındı."))
     story.append(P("Sahnede söylenebilecek diğer rakamlar", "h2"))
     story.append(table([
         ["Ne", "Rakam"],
-        ["Müşteriyi anlama, 16 bilerek zor cümle", "Claude 16 doğru, kural tabanlı anlayıcı 10 doğru"],
+        ["Müşteriyi anlama, 16 bilerek zor cümle", "Claude 16 doğru, kural tabanlı anlayıcı 12 doğru"],
         ["Gecikme", "Tur başına 1 model çağrısı, yaklaşık 2,3 saniye"],
         ["Zararlı model cümlesi denemesi", "18 zararlı cümle, hiçbiri müşteriye gitmedi"],
         ["21 müşteri, kendi simülatörümüzde", "Sırayla 22,7 sn, eşzamanlı 2,1 sn; sonuç aynı"],

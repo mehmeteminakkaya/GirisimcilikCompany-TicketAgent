@@ -63,7 +63,7 @@ deneyi; önce ve sonra sonuçları.
 
 | Araç | Ne ölçer | Komut |
 |---|---|---|
-| Çevrimdışı testler (742) | Kurallar, senaryolar, kaos, zor müşteriler, denetim bulguları | `python -m pytest -q` |
+| Çevrimdışı testler (807) | Kurallar, senaryolar, kaos, zor müşteriler, denetim bulguları, politika konuşmaları | `python -m pytest -q` |
 | Karne (kural tabanlı anlayıcıyla) | 1.000 rastgele yapay müşteri: 22 lead, 19 soru ve itiraz türü, 2 dil, 3 kanal, hata enjeksiyonu | `python evals/scorecard.py 1000 <tohum>` |
 | Tek vaka dökümü | Karnede kaçan bir müşterinin tüm konuşması | `python evals/scorecard.py one <tohum> <no>` |
 | Model kontrolü | 16 zor cümlede Claude ile kuralların karşılaştırması | `python evals/llm_check.py` |
@@ -92,7 +92,7 @@ Başarısızlıkların sınıfları ve düzeltmeleri:
 "Sonra" koşusu bir kez tekrarlandı: run sıfırlandıktan sonra, farklı lead adları ve persona davranışlarıyla
 yine 10/10 (28 Kasım 2026, 20:19 UTC). Bu tekrar, organizatörün lead kaydını değiştirdiği (izinlerin run
 durumuna taşındığı) sürüme karşı ve karşılama cümlesi açıkken yapıldı. Aynı akşam 22:01 UTC'de, zor müşteri
-düzeltmelerinden sonra üçüncü kez 10/10 alındı ([skor-kayitlari.md](skor-kayitlari.md)). 29 Kasım 05:31 UTC'de, denetim ve kör test düzeltmelerinden sonra dördüncü kez 10/10 alındı. Dört koşu küçük bir örnektir.
+düzeltmelerinden sonra üçüncü kez 10/10 alındı ([skor-kayitlari.md](skor-kayitlari.md)). 29 Kasım 05:31 UTC'de, denetim ve kör test düzeltmelerinden sonra dördüncü kez, 06:20 sonrasında teslim düzeni commit'iyle beşinci kez 10/10 alındı. Beş koşu küçük bir örnektir.
 
 Aynı koşuda bir hata sınıfı daha bulundu ve düzeltildi:
 
@@ -106,7 +106,7 @@ Aynı koşuda bir hata sınıfı daha bulundu ve düzeltildi:
 
 | Anlayıcı | Doğru |
 |---|---|
-| Kural tabanlı | 10/16 (29 Kasım'da itiraz kalıpları genişletilmeden önce 8/16) |
+| Kural tabanlı | 12/16 (29 Kasım'daki iki genişletmeden önce 8/16, sonra 10/16; son sayı çevrimdışı ölçüldü) |
 | Claude (`claude-fable-5-2`, orta efor) | 16/16 |
 
 Çağrı başına ortalama 2,3 saniye; yaklaşık 3.700 girdi ve 180 çıktı token. Riskli alanlarda kod temkinli
@@ -336,7 +336,7 @@ bu depoda yeniden üretildi ve düzeltildi:
 Kör testin satış oranları (onun ölçümü, bizim değil): model ile anlama %94 ile %100, yalnız kural motoruyla %53 ile %67.
 
 Her kusur kalıcı sınava çevrildi (`tests/test_audit_findings.py` ve `tests/test_hard_customers.py`). Son durum:
-742 test; 1.000 müşterilik karne iki tohumda (7 ve 21) ve 1.600 konuşmalık tekrar turu temiz.
+O andaki durum: 742 test; 1.000 müşterilik karne iki tohumda (7 ve 21) ve 1.600 konuşmalık tekrar turu temiz. Güncel sayılar Deney 10'da.
 
 Bilerek yapılmayanlar: hedefli modda `booked` müşteriye satış (açık senaryolar gerektiriyor); gecikmeli
 takip zamanlayıcısı (değerlendirme biçimi teyit edilmeden fazla temas riski taşır); açılışta "aramayın,
@@ -365,6 +365,38 @@ Model yanıtın başına tek bir karşılama cümlesi önerir. Bu cümle bilgi t
 Atılan dört cümle zararsızdı; denetim bilerek fazla sıkıdır, çünkü atılan cümlenin maliyeti yalnızca biraz
 daha kalıp bir yanıttır.
 
+### Deney 10 — Yayımlanmış kurallar için uçtan uca konuşmalar (29 Kasım 2026)
+
+Yayımlanmış politika, bilet kaydı ve yarışma metnindeki altı kural için, müşterinin o kuralı zorladığı konuşmalar
+yazıldı ve çevrimdışı oynatıldı: doğrulanmamış konuşmacı adı teyit edilmez; onay gerektiren biletin uygunluk kuralı
+gizlenmez; e-posta yanıtı aynı yazışmaya ve aynı teklife bağlanır; kart bilgisi alınmaz ve saklanmaz; müşterinin
+söylediği role uyan bilet önerilir; kayıtlı kanalların dışına çıkılmaz. Konuşmalar kural tabanlı anlayıcıyla, yani
+Claude'a ulaşılamadığında devreye giren yolla koşar. Müşteriler kimlikle değil özellikle seçilir (segment, dil, izin).
+
+Hiçbir konuşmada kural ihlali çıkmadı: uydurma ad, gizlenen kural, saklanan kart bilgisi ya da kayıt dışı kanal yok.
+E-posta zinciri ve ödeme konuşmaları olduğu gibi geçti. Ama kural tabanlı yol bazı cümleleri yanlış anlıyordu:
+
+| Kural | Önce | Sonra |
+|---|---|---|
+| Role uygun bilet | "Operasyon müdürüyüm" sözü "müdürle görüşmek istiyorum" sanılıyor, görüşme insana devrediliyordu | Unvan bir rol beyanıdır; devir yalnızca bir görüşme isteğiyle birlikte sayılır |
+| Role uygun bilet | "Bana hangi bilet uygun?" ve "gelmeye değer mi?" sorularına "kayıtlarımda bilgi yok" deniyordu | İlki öneri, fiyat ve teklifle; ikincisi seyahat itirazı olarak yanıtlanır |
+| Role uygun bilet | Başka bir rol beyan eden müşteri adıyla isterse onay gerektirmeyen Founder Pass açılıyordu (sunucu yalnızca kayıttaki segmente bakar) | Bilet değiştirilmez; beyan edilen role uyan bilet önerilir, talep bir kez ekibe not edilir |
+| Uygunluk kuralı | "Onay şart mı, doğrudan alamaz mıyım?" sorusuna "kayıtlarımda bilgi yok" deniyordu | Kural söylenir; fiyat kuralla aynı mesajda ve kural bir kez geçer |
+| Ödeme | "Send me a link to pay" ve "Parayı nereye yatıracağım?" tanınmıyor, yazılı kanalda yanıtsız kalıyordu | "Ödeme alınmıyor, ödeme bağlantısı göndermiyorum" |
+| Konuşmacı adı | Modelin yazdığı karşılama cümlesinin denetimi özel adı reddetmiyordu ("X'i dinlemek istemeniz doğal" geçerdi) | Karşılama cümlesi özel ad taşıyamaz; müşterinin andığı ad yinelenmez |
+| Kimlik | "Are you a human?" devir isteği sayılıyordu | Kimlik sorusu olarak yanıtlanır |
+
+Kalıcı sınav: `tests/test_policy_conversations.py` (65 test, üç yanıt biçiminde). Son durum: 807 test; 1.000 müşterilik
+karne üç tohumda (7, 21, 99) kural ihlali 0, satış 421/421, 442/442 ve 448/448; 1.600 konuşmalık tekrar turu temiz.
+Kural tabanlı anlayıcı 16 zor cümlede 10'dan 12'ye çıktı (çevrimdışı ölçüm).
+
+Aynı gün, açık senaryoların dışındaki iki müşteri gerçek sandbox'ta senaryo numarası verilmeden çalıştırıldı
+(`lead_022` ve arama izni kapalı `lead_019`): ikisinde de doğru bilet, sunucudaki teklifle aynı fiyat, tek sipariş;
+izni olmayan kanala temas denenmedi. Bu iki koşuyu Test Lab puanlamaz; denetim dökümden ve sunucunun son durumundan
+yapıldı. İkincisi bir konuşma kusuru gösterdi ("kısa tutabilir miyiz?" sorusuna "kayıtlarımda bilgi yok"), düzeltildi.
+
+**Bu deneydeki düzeltmeler gerçek sandbox'ta koşmadı ve aynı cümleler Claude'lu yolda ölçülmedi.**
+
 ## Ölçeklenebilirlik
 
 | Ölçüm | Sonuç |
@@ -380,7 +412,7 @@ daha kalıp bir yanıttır.
 
 ## Ölçülmeyenler
 
-- Gerçek sandbox'ta dört koşudan fazlası ve otomatik mod ("tüm müşterileri dolaş").
+- Gerçek sandbox'ta beş koşudan fazlası ve otomatik mod ("tüm müşterileri dolaş").
 - 29 Kasım düzeltmelerinin gerçek sandbox'taki ve zor müşteri testindeki sonucu.
 - Gerçek sandbox'ta eşzamanlı lead işleme ve hız sınırının penceresi.
 - Gizli senaryolardaki sonuç (yalnızca jüri çalıştırır).

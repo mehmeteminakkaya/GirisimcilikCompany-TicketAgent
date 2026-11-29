@@ -496,6 +496,14 @@ def _answer(f: Facts, p: dict) -> str:
     if topic == "dates":
         f.cite("event", "dates")
         return f.t(f"Etkinlik {kb.dates_text('tr')} tarihlerinde İstanbul'da.", f"The event is in Istanbul on {kb.dates_text('en')}.")
+    if topic == "tier_fit":
+        # Müşterinin beyan ettiği role uymayan, onay gerektirmeyen bilet: bilet kaydındaki uygunluk tanımına dayanır.
+        f.cite("ticket", p.get("tier") or "")
+        name = kb.tier_name(p.get("tier"))
+        return f.t(f"{name} belirttiğiniz profilden farklı bir profil için tanımlı; bu yüzden onu öneremiyorum. "
+                   "Talebinizi ekibe not olarak ilettim.",
+                   f"The {name} is defined for a different profile than the one you described, so I cannot recommend it. "
+                   "I have passed your request to the team as a note.")
     if topic == "who" and p.get("greeted"):
         # Aynı mesajda az önce kendimizi tanıttık: kimlik yinelenmez, yalnızca insan olmadığımız eklenir.
         return f.t("Bir insan değilim. İsterseniz sizi ekipten birine yönlendirebilirim.",
@@ -586,10 +594,17 @@ def problem(f: Facts, p: dict) -> str:
         # ve varsa kayıttaki profile uyan bileti anar. Aynı açıklama ikinci kez uzun haliyle yinelenmez.
         name = f.kb.tier_name(p.get("tier")) if p.get("tier") else f.tier_name
         if p.get("again"):
-            return f.t(f"Evet, {name} doğrulama ve organizatör değerlendirmesine tabi; otomatik onay yok. Durum değişmedi: "
+            text = f.t(f"Evet, {name} doğrulama ve organizatör değerlendirmesine tabi; otomatik onay yok. Durum değişmedi: "
                        "bu bilet için sizin adınıza teklif açamıyorum, talebiniz ekipte.",
                        f"Yes, the {name} is subject to verification and an organizer review; approval is not automatic. Nothing "
                        "has changed: I cannot open an offer for it on your behalf, and your request is with the team.")
+            if any(t["speaker"] == "agent" and text in t["text"] for t in f.ctx.transcript):
+                # Müşteri yeniden soruyor: aynı olgu, birebir aynı cümleyle yinelenmez.
+                return f.t(f"Net söyleyeyim: {name} için değerlendirme organizatörde ve sonucu ben belirleyemem. Bu bilet "
+                           "için teklif açamıyorum; talebiniz ekipte duruyor.",
+                           f"To be clear: the review for the {name} is with the organizer and I cannot decide its outcome. I "
+                           "cannot open an offer for this ticket; your request remains with the team.")
+            return text
         text = f.t(f"Kayıtlarımıza göre {name} için uygunluk koşulu şu an karşılanmıyor. Bu bilet doğrulama ve organizatör "
                    "değerlendirmesi gerektiriyor; bunu ben veremem. Talebinizi ekibe not olarak ilettim.",
                    f"According to our records the eligibility condition for the {name} is not met at the moment. This ticket "
