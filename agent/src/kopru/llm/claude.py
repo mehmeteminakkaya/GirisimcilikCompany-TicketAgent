@@ -168,7 +168,7 @@ class ClaudeUnderstander:
         base = self.rules.understand(text, channel=channel, pending=pending, default_lang=default_lang)
         if not text.strip():
             return base
-        pending_type = (pending or {}).get("type")
+        pending_type = (pending if isinstance(pending, dict) else {"type": pending} if pending else {}).get("type")
         try:
             d = self._ask(text, channel, pending_type)
         except Exception as err:  # ağ, süre aşımı, şema: kuralların sonucu kullanılır

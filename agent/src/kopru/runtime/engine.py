@@ -230,6 +230,9 @@ class Engine:
     async def _handle(self, ctx: LeadContext, channel: str, text: str) -> Reply:
         voice = channel == "voice"
         pending = ctx.pending(channel)
+        if pending is not None and not isinstance(pending, dict):
+            # Canlı koşu (29 Kasım): kayıtta bekleyen soru düz metin olarak kalmış; anlayıcı çöküyordu.
+            pending = {"type": str(pending)}
         text = redact(text)  # kart, telefon ve adres bilgisi anlayıcıya, döküme ve CRM'e hiç ulaşmaz
         understand = self.understander.understand
         if getattr(self.understander, "blocking", False):

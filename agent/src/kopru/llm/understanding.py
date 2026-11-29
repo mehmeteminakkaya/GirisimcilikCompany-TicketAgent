@@ -207,7 +207,7 @@ class RuleUnderstander:
     def understand(self, text: str, *, channel: str, pending: dict[str, Any] | None, default_lang: str) -> Understanding:
         t = fold(text)
         u = Understanding(language=detect_language(text, default_lang))
-        pending_type = (pending or {}).get("type")
+        pending_type = (pending if isinstance(pending, dict) else {"type": pending} if pending else {}).get("type")
 
         # Dil değiştirme isteği
         # ("İngilizce bilmiyorum, Türkçe konuşalım" bir Türkçe isteğidir; önce o yön denetlenir.)
