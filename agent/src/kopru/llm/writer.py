@@ -33,7 +33,13 @@ _FREE_BANNED = ("garanti", "guarantee", "promise", "soz ver", "dahil", "includ",
                 "bedava", "kesin", "definitely", "certain", "siparis", "order", "onay", "confirm", "approv", "odeme",
                 "payment", "ayir", "reserv", "iade", "refund", "hemen", "hurry", "insan", "human", "will ", "'ll",
                 "going to", "ecek", "acak", "pass", "http", "www", "@", "var.", "mevcut", "available", "there is",
-                "there are", "evet", "yes")
+                "there are", "evet", "yes",
+                "saglan", "bizden", "karsil", "kestim", "tamam", "secured", "on us", "cikar", "geri al", "kat", "every ",
+                "her ", "kisiyim", "person", "dolar", "dollar", " tl", "lira", "euro", "meet", "tanis", "rezerv",
+                "bilet", "ticket", "fiyat", "price", "vize", "visa", "para", "money", "yarin", "tomorrow", "bugun",
+                "today", "masraf", "konakla", "ayarl", "aldim", "yazdim", "liste", "all set", "arrange", "hallet")
+_MARKERS = ("anliyorum", "anlasil", "yerinde", "dogal", "hakli", "makul", "normal", "onemli bir", "understand",
+            "makes sense", "fair", "reasonable", "good point", "natural", "understandable", "valid")
 # Serbest cümlenin "bu konuda bilgim yok" demesine izin veren kalıplar (olumlu bir bilgi iddiası değildir).
 _NOT_KNOWN = ("kayitlarimda bilgi yok", "kayitlarimda yok", "bilgim yok", "not in my records", "no information on",
               "do not have information", "don't have information")
@@ -77,6 +83,8 @@ def free_sentence_ok(sentence: str, lang: str) -> bool:
             rest = rest.replace(k, "")
         return not any(b in rest for b in _FREE_BANNED)
     if any(b in folded for b in _FREE_BANNED) or "kayit" in folded or "record" in folded:
+        return False
+    if not any(m in folded for m in _MARKERS):  # bağlama cümlesi bir "anlama" ifadesi taşımalı
         return False
     return detect_language(s, lang) == lang
 

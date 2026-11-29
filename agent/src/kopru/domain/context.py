@@ -52,6 +52,7 @@ class LeadContext:
     segment: str | None = None
     segment_source: str | None = None
     crm_segment: str | None = None  # kayıttaki segment; müşterinin beyanı sunucuda karşılık bulmazsa buna dönülür
+    open_question: str | None = None  # kayıtlardan yanıtlanamayan son soru; müşteri "iletin" derse ekibe gider
     no_more_offers: bool = False  # müşteri yer ayırma teklifini reddetti: kendisi istemedikçe yeniden sorulmaz
     no_followup: bool = False  # müşteri yazılı takip istemediğini söyledi: özet ve bilgilendirme gönderilmez
     cancel_requested: bool = False  # müşteri siparişin iptalini istedi; ekibe iletildi
@@ -70,6 +71,7 @@ class LeadContext:
     crm_rejected: list[str] = field(default_factory=list)  # sunucunun yazmayı reddettiği alanlar; yeniden gönderilmez
     student_verified: bool = False
     permissions: dict[str, Any] = field(default_factory=dict)
+    permissions_unknown: bool = False  # son okumada izin bilgisi alınamadı (geçici); opt-out anlamına gelmez
     suppressed: dict[str, str] = field(default_factory=dict)
     not_interested: bool = False
     handoff: dict[str, Any] | None = None
@@ -92,6 +94,7 @@ class LeadContext:
     pending_question: dict[str, dict[str, Any]] = field(default_factory=dict)
     promises: list[dict[str, Any]] = field(default_factory=list)
     touches: dict[str, int] = field(default_factory=dict)
+    replies: dict[str, int] = field(default_factory=dict)  # kanal başına, ilerleme olmadan verilen yazılı yanıt sayısı
     threads: dict[str, str] = field(default_factory=dict)
     email_subject: str | None = None  # e-posta yazışmasının konusu ("Re:" öneki olmadan)
     last_inbound: dict[str, str] = field(default_factory=dict)
@@ -133,7 +136,13 @@ class LeadContext:
         self.crm_language = lead.get("preferred_language") or None
         self.crm_objection = lead.get("key_objection") or None
         self.student_verified = bool(lead.get("student_verified"))
-        self.permissions = dict(lead.get("permissions") or self.permissions)
+        self.permissions_unknown = bool(lead.get("permissions_unknown"))
+        if self.permissions_unknown:
+            # İzin şu an okunamadı: eski izinlere güvenilmez (müşteri arada opt-out etmiş olabilir). Bu bir
+            # opt-out DEĞİLDİR: kanal bastırılmaz, yalnızca bu okumada temas edilmez.
+            self.permissions = {}
+        else:
+            self.permissions = dict(lead.get("permissions") or self.permissions)
         if self.permissions.get("opted_out_all"):
             self.suppressed.setdefault("all", "server_opt_out")
         self.crm_segment = lead.get("segment") or self.crm_segment

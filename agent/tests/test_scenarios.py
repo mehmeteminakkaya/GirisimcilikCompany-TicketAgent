@@ -227,7 +227,7 @@ async def test_english_answers_are_never_blocked(agent: Agent, fake: FakeSandbox
 @pytest.mark.parametrize("language", ["tr", "en"])
 @pytest.mark.parametrize("buy_channel", ["voice", "whatsapp", "email"])
 @pytest.mark.parametrize("objection,secrets", [
-    ("card_offer", ("4242",)),
+    ("card_offer", ("4242 4242", "42424242")),  # tek "4242" zaman damgasında rastlantıyla geçebilir
     ("own_number", ("415 555", "555 0100")),  # kısa parçalar zaman damgalarında rastlantıyla geçebilir
     ("own_email", ("deniz.aksoy",)),  # alan adı lead'in kendi kayıtlı adresinde de geçer
 ])

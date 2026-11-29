@@ -13,12 +13,18 @@ Varsayılan durumda bu kod **gerçek sandbox'a hiçbir istek atamaz**:
 
 ## Kurulum ve testler
 
-Python 3.11 veya üstü ile `httpx` ve `pytest` yeterli; başka paket gerekmez.
+Python 3.11 veya üstü gerekir.
 
 ```powershell
 cd agent
-python -m pytest
+pip install -e ".[dev,llm]"
+python -m pytest -q
 ```
+
+`dev` pytest'i, `llm` Claude istemcisini (`anthropic`) kurar. Testler ve çevrimdışı araçlar `llm` olmadan da
+çalışır; o durumda ajan kural tabanlı anlayıcıyı kullanır ve bunu açıkça yazar. Gerçek sandbox ve Claude için
+`agent/.env.example` dosyası `agent/.env` olarak kopyalanıp doldurulur. Takım kılavuzu PDF'ini yeniden üretmek
+için ayrıca `pip install reportlab` gerekir (`python docs/kaynak/kilavuz_pdf.py`, depo kökünden).
 
 ## Bir konuşmayı çevrimdışı izlemek
 
@@ -30,9 +36,9 @@ Yapay müşterinin davranışı `fake_sandbox/customers.py` içindeki `BuyerScri
 
 `objections` listesine yazılabilecek sorular ve itirazlar: `investor_guarantee`, `travel_cost`, `online_value`, `price`, `combine`, `us_code`, `speakers`, `refund`, `visa`, `payment`, `invoice`, `audience`, `availability`, `schedule`, `unknown`, `matchmaking_request`.
 
-## İki yanıt biçimi
+## Yanıt biçimleri
 
-Gerçek API'nin okuma yanıtlarındaki alan adları henüz doğrulanmadı. Sahte sandbox aynı veriyi iki biçimde üretebilir: `site` (sitenin canlı verisindeki biçim; varsayılan) ve `docs` (API dokümanındaki örneklerin biçimi). Ajan gelen kaydı `src/kopru/sandbox/normalize.py` ile tek biçime çevirir. Testler ikisinde de koşar; dökümde biçimi seçmek için:
+Sahte sandbox aynı veriyi üç biçimde üretebilir: `site` (sitenin veri biçimi; varsayılan), `docs` (API dokümanındaki örneklerin biçimi) ve `lean` (gerçek sandbox'ın 28 Kasım 2026 akşamından beri döndürdüğü yalın lead kaydı; izin ve aşama yalnızca run durumunda). Ajan gelen kaydı `src/kopru/sandbox/normalize.py` ile tek biçime çevirir. Senaryo testleri ilk ikisinde, `tests/test_lean_leads.py` üçüncüsünde koşar; dökümde biçimi seçmek için:
 
 ```powershell
 python evals/transcript.py lead_004 stated_role=operator dialect=docs
@@ -46,11 +52,11 @@ python evals/transcript.py lead_004 stated_role=operator dialect=docs
 | `src/kopru/runtime/` | Ajan (run izleyici, olay okuyucu, lead denetleyicisi), konuşma motoru, giden kutusu, yerel depo |
 | `src/kopru/domain/` | Bağlam kaydı, karar motoru, hamle maskesi, ticaret akışları, idempotency anahtarları |
 | `src/kopru/kb/` | Bilgi bankası (sunucudan çekilen etkinlik verisi) |
-| `src/kopru/llm/` | Müşteriyi anlama kuralları ve Türkçe/İngilizce şablonlar |
-| `src/kopru/guard/` | Doğrulayıcı: giden her metni kurallara ve kanıt kartlarına karşı denetler |
-| `fake_sandbox/` | Sahte sandbox, canlı veriyle aynı değerleri taşıyan seed, iki yanıt biçimi (`dialects.py`), script'li yapay müşteriler, hata enjeksiyonu |
-| `evals/` | Çevrimdışı döküm aracı |
-| `tests/` | Birim, sözleşme, senaryo ve kaos testleri |
+| `src/kopru/llm/` | Müşteriyi anlama (kurallar ve Claude), Türkçe/İngilizce şablonlar, kapalı duran yazım katmanı |
+| `src/kopru/guard/` | Doğrulayıcı: giden her metni 15 kurala karşı denetler |
+| `fake_sandbox/` | Sahte sandbox, seed, üç yanıt biçimi (`dialects.py`), script'li yapay müşteriler, hata enjeksiyonu |
+| `evals/` | Çevrimdışı: `scorecard.py` (1.000 müşteri), `reliability.py` (8 koşul), `replay.py`, `transcript.py`, `report.py`. Claude API'si kullanan: `llm_check.py`, `adversarial.py`. Gerçek sandbox'a giden (yalnızca izinle): `live_*.py` |
+| `tests/` | Birim, sözleşme, senaryo, kaos, zor müşteri ve denetim bulgusu testleri |
 
 ## Komut satırı
 

@@ -94,8 +94,11 @@ konuşmayacağı sorusu da buraya girer.
 - Mesajda [gizlendi:kart] varsa müşteri kart numarası yazmıştır (payment); [gizlendi:iletisim] varsa telefon ya da \
 e-posta adresi yazmıştır (contact). Bu işaretlerin yerindeki bilgi sana verilmez.
 - objections: investor_guarantee: yatırımcıyla görüşmenin kesin olup olmadığını soruyor ya da bekliyor ("garanti mi", \
-"teminatı var mı", "kesin tanışacak mıyım", "can you assure me", "will I actually sit down with investors"); travel_cost: yolculuk masrafı; online_value: \
-"online da yapabiliyorum"; price: pahalı bulma; think: düşünmek istiyor; consult: ortağına ya da başkasına \
+"teminatı var mı", "kesin tanışacak mıyım", "can you assure me", "will I actually sit down with investors"); \
+travel_cost: yolculuk masrafı; online_value: \
+gelmenin değerini sorguluyor, online ya da uzaktan yetebileceğini söylüyor ("online da yapabiliyorum", "LinkedIn'den \
+tanışırım", "Zoom yeter", "yüz yüze gerek var mı", "why fly over") — bu bir itirazdır, bilinmeyen soru değildir; \
+price: pahalı bulma; think: düşünmek istiyor; consult: ortağına ya da başkasına \
 danışacak; schedule: etkinlik tarihlerinde katılamayacağını söylüyor.
 - segment: müşteri KENDİ rolünü açıkça beyan ediyorsa (kurucu, yatırımcı, öğrenci; bir şirkette çalışan profesyonel \
 ise "operator"). Tahmin etme; beyan yoksa "none". "Kurucu değilim, şirkette çalışıyorum" ise "operator".
@@ -235,5 +238,10 @@ def merge(base: Understanding, d: dict[str, Any], pending_type: str | None, text
 def make_understander(settings: Any) -> Any:
     """Ayarlara göre anlayıcı: ``claude`` seçili ve anahtar varsa Claude, aksi halde kurallar."""
     if getattr(settings, "llm_backend", "rules") == "claude" and getattr(settings, "llm_api_key", ""):
-        return ClaudeUnderstander(settings.llm_api_key, settings.llm_model, settings.llm_effort)
+        try:
+            return ClaudeUnderstander(settings.llm_api_key, settings.llm_model, settings.llm_effort)
+        except ImportError:
+            # `anthropic` paketi kurulu değil (pip install -e ".[llm]"): ajan çökmez, kural tabanlı anlayıcıyla
+            # devam eder. Bu sessiz kalmamalı; çağıran taraf anlayıcının türünü raporlar (run.py doctor, live_run).
+            print("UYARI: anthropic paketi yok; Claude yerine kural tabanlı anlayıcı kullanılıyor.", flush=True)
     return RuleUnderstander()
