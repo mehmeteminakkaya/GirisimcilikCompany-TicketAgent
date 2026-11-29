@@ -322,6 +322,9 @@ class Agent:
         if not transactional and not can_touch(ctx, channel, self.settings):
             self.store.trace("contact_skipped", ctx.lead_id, {"channel": channel, "why": "dokunuş sınırı"})
             return False
+        if not transactional and ctx.sent.get(channel, 0) >= self.settings.max_messages_per_channel:
+            self.store.trace("contact_skipped", ctx.lead_id, {"channel": channel, "why": "kanal başına mesaj sınırı"})
+            return False
         return True
 
     # ------------------------------------------------------------------ ilk temas ve ses
@@ -559,6 +562,8 @@ class Agent:
             return False
         ctx.threads[channel] = message.get("thread_id") or ctx.threads.get(channel, "")
         ctx.last_outbound[channel] = message.get("message_id", "")
+        if not transactional:
+            ctx.sent[channel] = ctx.sent.get(channel, 0) + 1
         if channel == "email" and subject:
             ctx.email_subject = subject.removeprefix("Re: ")
         return True

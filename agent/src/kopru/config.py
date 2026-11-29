@@ -66,6 +66,10 @@ class Settings:
     # Dokunuş sınırları (plan/EK-B, B4).
     max_unanswered_per_channel: int = 1
     max_unanswered_total: int = 3
+    # Kesin üst sınır: bir lead'e bir yazılı kanaldan gidebilecek satış mesajı sayısı. Müşteri yanıt verdikçe
+    # sıfırlanan dokunuş sayacından bağımsızdır; anlama katmanı bir reddi kaçırsa bile konuşma sonsuza uzamaz.
+    # Sipariş sonucu gibi işlem mesajları sayılmaz.
+    max_messages_per_channel: int = 12
     # Olay yoklaması: gerçek sandbox'ta müşteri yanıtı gecikmeli gelir; yoklamalar arasında beklenir ve
     # art arda ``idle_polls`` boş yoklamadan sonra durulur. Sahte sandbox'ta bekleme gerekmez.
     poll_seconds: float = 0.0

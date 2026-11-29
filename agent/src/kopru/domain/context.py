@@ -92,6 +92,7 @@ class LeadContext:
     pending_question: dict[str, dict[str, Any]] = field(default_factory=dict)
     promises: list[dict[str, Any]] = field(default_factory=list)
     touches: dict[str, int] = field(default_factory=dict)
+    sent: dict[str, int] = field(default_factory=dict)  # kanal başına gönderilen satış mesajı; hiç sıfırlanmaz
     threads: dict[str, str] = field(default_factory=dict)
     email_subject: str | None = None  # e-posta yazışmasının konusu ("Re:" öneki olmadan)
     last_inbound: dict[str, str] = field(default_factory=dict)
