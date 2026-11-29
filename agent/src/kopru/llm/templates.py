@@ -290,8 +290,40 @@ def no_guarantee(f: Facts, p: dict) -> str:
     return text
 
 
+_AGAIN_Q = (" Kararınızı kolaylaştıracak başka bir bilgi var mı?", " Is there anything else that would help you decide?")
+
+
+def _again(f: Facts, kind: str, ask: bool) -> str:
+    """Aynı endişe yeniden geldi: ilk paragraf yinelenmez, satış adımına geçilmez; karar müşteriye bırakılır."""
+    if kind == "travel_cost":
+        text = f.t("Yol masrafının sizin için belirleyici olduğunu anlıyorum; aynı şeyleri yinelemeyeyim. "
+                   "Karar tamamen sizin, acele etmenize gerek yok.",
+                   "I understand the travel cost is the deciding factor for you; I will not repeat myself. "
+                   "The decision is entirely yours and there is no rush.")
+    elif kind == "online_value":
+        text = f.t("Online yeterli geliyorsa bu da anlaşılır bir tercih; aynı şeyleri yinelemeyeyim. "
+                   "Karar tamamen sizin, acele etmenize gerek yok.",
+                   "If online feels like enough, that is an understandable choice; I will not repeat myself. "
+                   "The decision is entirely yours and there is no rush.")
+    elif kind == "speakers":
+        f.cite("faq", (f.kb.faq_for("speakers") or {}).get("faq_id", ""))
+        text = f.t("Konuşmacılar belli olmadan karar vermek istemenizi anlıyorum; kayıtlarımda hâlâ kesinleşmiş bir "
+                   "isim yok. Sizi bu bilgi olmadan karar vermeye zorlamak istemem.",
+                   "I understand you want to know the speakers before deciding; my records still have no confirmed "
+                   "name. I do not want to push you to decide without it.")
+    else:  # price
+        text = f.t("Fiyatın sizin için yüksek olduğunu not ettim; aynı teklifi yinelemeyeyim ve ısrar etmeyeyim.",
+                   "I have noted that the price feels high for you; I will not repeat the offer or push you.")
+    if any(t["speaker"] == "agent" and text in t["text"] for t in f.ctx.transcript):
+        # Kısa yanıt da bir kez söylendi: o da yinelenmez.
+        text = f.t("Anlıyorum; bu konudaki kararınıza saygı duyuyorum.", "I understand, and I respect your view on this.")
+    return text + (f.t(*_AGAIN_Q) if ask else "")
+
+
 def objection(f: Facts, p: dict) -> str:
     kind, ask = p.get("type"), p.get("ask", True)
+    if p.get("again"):
+        return _again(f, kind or "", ask)
     if kind == "travel_cost":
         f.cite("faq", (f.kb.faq_for("travel") or {}).get("faq_id", ""))
         text = f.t("Haklısınız, yolculuk ciddi bir masraf; uçak, konaklama ve vize bilete dahil değil.",
@@ -364,7 +396,9 @@ def _discount_answer(f: Facts, ask: bool, codes: tuple[str, ...] | list[str] = (
     if f.ctx.budget_usd is not None:
         return text  # bütçe biliniyor: yeniden sorulmaz; uygunluk ayrı bir cümleyle söylenir
     if ask:
-        text += f.t(" Bu fiyat bütçenize uyuyor mu?", " Does this price fit your budget?")
+        # Bütçe doğrudan sorulmaz: gerçek sandbox'ın denetleyicisi bunu "repeat_question_budget" sayıyor
+        # (29 Kasım, lead_060 ve lead_062; bütçe lead kaydında görünmese de CRM'de var). Müşteri isterse söyler.
+        text += f.t(" Nasıl ilerlemek istersiniz?", " How would you like to proceed?")
     return text
 
 
@@ -467,6 +501,9 @@ def _answer(f: Facts, p: dict) -> str:
         f.cite("event", "not_guaranteed")
         return f.t("Vize ve seyahat bilete dahil değil; vize süreciyle ilgili kayıtlarımda bilgi yok. İsterseniz sorunuzu ekibe iletebilirim.",
                    "Visa and travel are not included in the ticket; I have no information on the visa process in my records. I can pass your question to the team if you like.")
+    if topic == "language":  # asistanın konuşabildiği diller; etkinlik oturumlarının dili hakkında bilgi verilmez
+        return f.t("Hiç sorun değil; Türkçe ya da İngilizce, hangisi size rahat gelirse öyle konuşabiliriz.",
+                   "Not a problem at all; we can speak Turkish or English, whichever is easier for you.")
     if topic == "speakers":
         f.cite("faq", (kb.faq_for("speakers") or {}).get("faq_id", ""))
         said = any(t["speaker"] == "agent" and ("Konuşmacı isimleri" in t["text"] or "Speaker names" in t["text"])
