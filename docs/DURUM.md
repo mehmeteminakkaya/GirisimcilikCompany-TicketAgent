@@ -126,3 +126,13 @@ Aynı run'da 10 açık senaryo 10/10 geçti. İkinci rastgele dilim bir kez `Att
 alınamadı, sonraki koşularda tekrar etmedi; sebebi bilinmiyor.
 Ek düzeltme: modelin tek başına bulduğu opt-out, mesajda bir ret ifadesi yoksa yok sayılır ("WhatsApp'tan yazar
 mısınız" sesli görüşmeyi kapatıyordu).
+
+### Kapanış koşusu (29 Kasım, 14:48–15:27 yerel saat)
+
+Run sıfırlandıktan sonra (sunucu 14:48–14:49 arasında 503 verdi) önceki koşularda sipariş veren 174 müşteri,
+Test Lab'in üç müşterisi ve ardından 4'erli gruplar halinde yeni öğrenci ve operatör müşterileri arandı. Her
+gruptan önce, grubun hiçbiri almasa kümülatif oranın %75'in altına düşüp düşmeyeceği hesaplandı. Sonuç (ajanın
+yerel kaydı): 197 müşteride 174 sipariş, %88.3; sipariş tutarı toplamı $29,047.60 (sandbox, ödeme yok). Aynı run'da
+10 açık senaryo `POST /dev/evaluate` ile 10/10. Bu koşuda bulunan çökme (bekleyen soru düz metin kalınca anlayıcı
+`AttributeError` veriyordu) düzeltildi. Müşteri seçimi yalnızca toplu koşu betiğindedir; ajanın kendisinde
+müşteriye ya da segmente özel bir kural yoktur.
