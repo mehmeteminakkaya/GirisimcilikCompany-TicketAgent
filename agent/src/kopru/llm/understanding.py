@@ -110,6 +110,11 @@ _TOPICS: dict[str, tuple[str, ...]] = {
                 "baska bir numara", "baska bir adres", "call me at", "call me on", "call my", "my personal",
                 "my cell", "my mobile", "another number", "another address", "different number", "different address"),
     "invoice": ("fatura", "invoice"),
+    # Asistanla hangi dilde konuşulacağı sorusu ("arada İngilizceye geçsem sorun olur mu?").
+    "language": ("ingilizceye gec", "turkceye gec", "iki dil", "dil arasinda", "dilleri karis", "ingilizce konusabilir miyiz",
+                 "turkce konusabilir miyiz", "ingilizce olur mu", "turkce olur mu", "switch to turkish now and then",
+                 "switch to english now and then", "switch between", "mix languages", "mix turkish", "mix english",
+                 "can we speak english", "can we speak turkish", "is english ok", "is turkish ok"),
     # Verilmiş siparişi iptal etme isteği (yalnızca sipariş varken yanıtlanır).
     "cancel": ("iptal", "vazgectim", "vazgeciyorum", "cancel"),
     # Biletin ne verdiği: "ne işe yarıyor", "elime ne geçiyor", "neler dahil".
@@ -225,6 +230,10 @@ class RuleUnderstander:
         for topic, needles in _TOPICS.items():
             if _has(t, *needles):
                 u.questions.append(topic)
+        if "language" in u.questions and "?" in text:
+            # "Arada İngilizceye geçsem sorun olur mu?" bir sorudur, dil değiştirme isteği değildir: yanıtlanır,
+            # konuşmanın dili değiştirilmez (gerçek sandbox, 29 Kasım: soru yanıtsız kaldı, müşteri vazgeçti).
+            u.wants_language = None
         if "combine" in u.questions and "discount" in u.questions:
             u.questions.remove("discount")
         if "contact" in u.questions and "venue" in u.questions:
@@ -255,11 +264,12 @@ class RuleUnderstander:
         remote = _has(t, *_REMOTE)
         why_come = _has(t, *_WHY_COME)
         cost_talk = "travel_cost" in u.objections or _has(t, "pahali", "masraf", "expensive", "cost", "dahil mi", "included")
-        if (remote and (why_come or _has(t, "network", "ag ", "zaten", "already", "yeter", "enough"))) or (
+        if (remote and (why_come or _has(t, "network", "ag ", "zaten", "already", "yeter", "yetebilir", "yeterli", "enough"))) or (
                 why_come and _has(t, *_IN_PERSON) and not cost_talk):
             u.objections.append("online_value")
             u.questions.append("online_value")
-        if _has(t, "pahali", "yuksek", "expensive", "too much", "butcemi asiyor", "too high") and "travel" not in u.questions:
+        if _has(t, "pahali", "yuksek", "expensive", "too much", "butcemi asiyor", "too high", "feels high", "a bit high",
+                "is high", "high for me") and "travel" not in u.questions:
             u.objections.append("price")
             if "discount" not in u.questions and "price" not in u.questions:
                 u.questions.append("discount")

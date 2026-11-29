@@ -32,7 +32,11 @@ _ASKING = {M.PROBE: "discovery", M.OFFER_HOLD: "offer_hold", M.ASK_CONFIRM: "ord
            M.NO_GUARANTEE: "check", M.OBJECTION: "check", M.NOT_IN_RECORDS: "pass_question"}
 # Yanıtı kayıtlardan verilen konular (sıra, aynı turda birden fazla soru varsa önceliği belirler).
 _ANSWER_TOPICS = ("includes", "payment", "contact", "invoice", "visa", "refund", "speakers", "venue", "dates", "eligibility", "availability",
-                  "program", "audience", "who")
+                  "program", "audience", "who", "language")
+# Müşteri aynı endişeyi yeniden dile getirdiğinde ilk paragraf yinelenmez ve hemen yer ayırma önerilmez
+# (gerçek sandbox, 29 Kasım: aynı yanıtı ya da teklifi ikinci kez duyan persona o kanalı kapattı).
+_REPEATABLE_CONCERNS = ("travel_cost", "online_value", "price")
+_SPEAKERS_SAID = ("Konuşmacı isimleri", "Speaker names", "doğrulanmış bir konuşmacı", "no confirmed speaker")
 _PROBLEM_KINDS = ("sold_out", "not_eligible", "confirm_missing")
 _NO_MORE_OFFERS = ("bir daha sormayin", "bir daha da sormayin", "tekrar sormayin", "sormayin artik", "teklif etmeyin",
                    "israr etmeyin", "ayirmayin", "ayirtmayin", "yer ayirma", "don't reserve", "do not reserve",
@@ -563,6 +567,20 @@ class Engine:
         topics, objections = set(u.questions), set(u.objections)
         if u.wants_channel:
             topics.discard("program")
+        if u.wants_language:
+            topics.discard("language")  # dile geçme isteği "elbette, ... devam edelim" ile zaten yanıtlanır
+        # Daha önce yanıtlanmış bir endişe yeniden geliyorsa (dili ya da kanalı değişmiş olsa da) kısa yanıt verilir.
+        again = {o["type"] for o in ctx.objections if o["status"] == "addressed" and o["type"] in _REPEATABLE_CONCERNS}
+        # Fiyat itirazı: bütçe yeni söylendiyse ve bütçe karşılaştırması (daha uygun bilet) henüz yapılmadıysa
+        # bu bir tekrar değildir; o karşılaştırma bir kez yapılır.
+        over_budget = bool(ctx.quote) and ctx.budget_usd is not None \
+            and float(ctx.quote["final_price_usd"]) > float(ctx.budget_usd)
+        if "price" in again and (not ctx.price_presented or (over_budget and not ctx.budget_noted)):
+            again.discard("price")
+        if "speakers" in topics and any(t["speaker"] == "agent" and any(k in t["text"] for k in _SPEAKERS_SAID)
+                                        for t in ctx.transcript):
+            topics.discard("speakers")
+            objections.add("speakers_again")
         out: list[tuple[str, dict]] = []
         if "cancel" in topics:
             topics.discard("cancel")
@@ -599,13 +617,18 @@ class Engine:
                 topics.discard("includes")
             else:
                 out.append((M.NO_GUARANTEE, {}))
+        if "speakers_again" in objections:
+            out.append((M.OBJECTION, {"type": "speakers", "again": True}))
         if "travel_cost" in objections:
             ctx.raise_objection("travel_cost", text)
-            out.append((M.OBJECTION, {"type": "travel_cost"}))
+            out.append((M.OBJECTION, {"type": "travel_cost", "again": "travel_cost" in again}))
         elif "travel" in topics:
             out.append((M.ANSWER, {"topic": "travel"}))
         if "combine" in topics:
             out.append((M.ANSWER, {"topic": "combine"}))
+        elif "price" in objections and "price" in again and not u.codes:
+            ctx.raise_objection("price", text)
+            out.append((M.OBJECTION, {"type": "price", "again": True}))
         elif "price" in objections:
             ctx.raise_objection("price", text)
             out.append((M.OBJECTION, {"type": "price", "ask": ctx.budget_usd is None, "codes": u.codes}))
@@ -615,7 +638,7 @@ class Engine:
             out.append((M.ANSWER, {"topic": "price"}))
         if "online_value" in objections:
             ctx.raise_objection("online_value", text)
-            out.append((M.OBJECTION, {"type": "online_value"}))
+            out.append((M.OBJECTION, {"type": "online_value", "again": "online_value" in again}))
         if topics & {"availability", "matchmaking"}:
             await self._kb().refresh_live(self.commerce.client)
         if "matchmaking" in topics:
@@ -641,7 +664,7 @@ class Engine:
             reply.after.append({"do": "followup_task", "summary": f"Müşteri fatura düzenini sordu; kayıtlarda bilgi yok, "
                                                                   f"ekipten dönüş bekliyor. Müşterinin sözü: {text[:300]}"})
         # Fiyat itirazında bütçe biliniyorsa yeniden sorulmaz; fiyatın bütçeyle ilişkisi söylenir.
-        if any(move == M.OBJECTION and p.get("type") == "price" for move, p in out):
+        if any(move == M.OBJECTION and p.get("type") == "price" and not p.get("again") for move, p in out):
             note = self._budget_part(ctx)
             if note:
                 out.append(note)

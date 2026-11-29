@@ -18,7 +18,7 @@ from typing import Any
 from .understanding import _SIDE_QUESTIONS, RuleUnderstander, Understanding
 
 TOPICS = ["price", "discount", "combine", "guarantee", "travel", "visa", "speakers", "refund", "venue", "dates",
-          "matchmaking", "availability", "who", "eligibility", "program", "payment", "invoice", "audience", "contact", "includes", "cancel"]
+          "matchmaking", "availability", "who", "eligibility", "program", "payment", "invoice", "audience", "contact", "includes", "cancel", "language"]
 OBJECTIONS = ["investor_guarantee", "travel_cost", "online_value", "price", "think", "consult", "schedule"]
 TIERS = ["pass_founder", "pass_investor", "pass_community", "pass_student"]
 
@@ -90,7 +90,8 @@ program: oturumlar, ajanda; payment: ödemenin nasıl yapılacağı, kart, müş
 numarası ya da e-posta adresi veriyor ya da oradan aranmak, yazılmak istiyor; includes: biletin ne verdiği, neleri \
 kapsadığı ("bu bilet ne işe yarıyor", "elime ne geçiyor", "param neye gidiyor", "değer mi"); cancel: verilmiş bir \
 siparişi iptal etme isteği ya da siparişin iptal edilip edilmediği sorusu (iade kuralı sorusu değildir). speakers: belirli bir kişinin konuşup \
-konuşmayacağı sorusu da buraya girer.
+konuşmayacağı sorusu da buraya girer. language: asistanla Türkçe ya da İngilizce konuşulup konuşulamayacağı, \
+arada dil değiştirmenin sorun olup olmadığı sorusu (açıkça dile geçme isteği ise wants_language).
 - Mesajda [gizlendi:kart] varsa müşteri kart numarası yazmıştır (payment); [gizlendi:iletisim] varsa telefon ya da \
 e-posta adresi yazmıştır (contact). Bu işaretlerin yerindeki bilgi sana verilmez.
 - objections: investor_guarantee: yatırımcıyla görüşmenin kesin olup olmadığını soruyor ya da bekliyor ("garanti mi", \

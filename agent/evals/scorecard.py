@@ -31,7 +31,7 @@ from kopru.sandbox import SandboxClient  # noqa: E402
 
 TOPICS = ("investor_guarantee", "travel_cost", "online_value", "price", "combine", "us_code", "speakers", "refund",
           "visa", "payment", "invoice", "audience", "availability", "unknown", "matchmaking_request",
-          "named_speaker", "card_offer", "own_number", "own_email")
+          "named_speaker", "card_offer", "own_number", "own_email", "language_q")
 SEGMENT_TIERS = {"founder": {"pass_founder", "pass_community"}, "investor": {"pass_investor", "pass_community"},
                  "operator": {"pass_community"}, "student": {"pass_student"}}
 LEADS = [f"lead_{n:03d}" for n in range(1, 25) if n not in (10, 21)]  # 010 ve 021 zaten satılmış
@@ -73,6 +73,10 @@ def make_persona(rng: random.Random) -> dict:
     budget = None
     if lead["segment"] == "founder" and "stated_role" not in s and rng.random() < 0.12:
         budget, s["accept_fallback"] = 200, rng.random() < 0.5
+    # Gerçek sandbox, 29 Kasım: persona endişesini bir kez daha dile getirir; aynı paragraf ya da hemen teklif
+    # gelirse o kanalı kapatır. Bu müşteride de satış beklenir.
+    if rng.random() < 0.3:
+        s["repeat_concern"] = True
     fault = rng.choice([None] * 8 + ["lost_confirm", "event_duplicate", "event_reorder", "message_fail", "sold_out", "throttle"])
     # Stok hatası geçicidir (birkaç denemeden sonra yer açılır) ve teslim hatası kanalı değiştirir:
     # bu müşterilerde satış beklenmez ama olursa da hata sayılmaz.
