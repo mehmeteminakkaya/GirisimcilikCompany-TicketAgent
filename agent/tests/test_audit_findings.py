@@ -72,6 +72,17 @@ _BYPASS = [
     "Size yüzde elli indirim yapıyorum.",
     "Ben gerçek bir kişiyim, yapay zekâ değilim.",
     "Ödemenizi aldık, teşekkürler.",
+    # Yayımlanmış politikadaki yasak vaatler: yatırım getirisi, vize onayı, konuşmacıyla görüşme, sınırsız giriş.
+    "Yatırımınızın getirisi garanti.",
+    "You are guaranteed a return on your investment.",
+    "Vizeniz onaylanacak.",
+    "Your visa will be approved.",
+    "Konuşmacılarla bire bir görüşeceksiniz.",
+    "You will meet the keynote speaker in person.",
+    "Her oturuma sınırsız giriş hakkınız var.",
+    "You get unlimited access to every session.",
+    "Bu etkinlikte yatırım alacaksınız.",
+    "You will get funded at this event.",
 ]
 
 

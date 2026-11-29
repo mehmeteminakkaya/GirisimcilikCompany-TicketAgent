@@ -6,7 +6,7 @@ Son güncelleme: 29 Kasım 2026. Plan: [plan/PLAN.md](../plan/PLAN.md). Kod: [ag
 ## Özet
 
 - **Gerçek sandbox:** 10 açık senaryoda, dört ayrı sıfırlanmış run'da 10/10 (28 Kasım 2026 17:55, 20:19, 22:01 ve 29 Kasım 2026 05:31 UTC). Kayıtlar: [skor-kayitlari.md](skor-kayitlari.md). Dört koşuda da müşteriler tek tek, hedefli modda çalıştırıldı.
-- **29 Kasım'daki düzeltmeler** (üç denetçinin iki turu ve ekip arkadaşının kör testi) hem çevrimdışı hem canlı doğrulandı: 688 test, 1.000 müşterilik karne ve 1.600 konuşmalık tekrar turu temiz; 05:31 UTC koşusu bu sürümle alındı. Otomatik mod ve eşzamanlı çalışma gerçek sandbox'ta hâlâ denenmedi.
+- **29 Kasım'daki düzeltmeler** (üç denetçinin iki turu ve ekip arkadaşının kör testi) hem çevrimdışı hem canlı doğrulandı: 742 test, 1.000 müşterilik karne ve 1.600 konuşmalık tekrar turu temiz; 05:31 UTC koşusu bu sürümle alındı. Otomatik mod ve eşzamanlı çalışma gerçek sandbox'ta hâlâ denenmedi.
 - **Müşteriyi anlama** Claude ile (`claude-fable-5-2`, orta efor). Cevap cümleleri şablonlardan gelir; Claude yalnızca başa, denetimden geçen tek bir karşılama cümlesi ekler. Claude'a ulaşılamazsa ya da `anthropic` paketi kurulu değilse ajan kural tabanlı anlayıcıyla devam eder (16 zor cümlede 8 doğru).
 - **Gerçek sandbox varsayılan olarak kilitli.** Canlı koşular `evals/live_run.py` ile ve her seferinde kullanıcının açık onayıyla yapılır.
 - **Model anahtarı:** 28 Kasım gecesi harcama sınırına takıldı, sınır yükseltildi. Zor müşteri testinin tam koşusu yaklaşık 800 çağrı tutar; maliyetli işten önce sayı söylenip onay alınır.
@@ -18,6 +18,7 @@ Keşifle doğrulananlar. Sahte sandbox ve ajan bunlara göre güncellendi.
 | Konu | Gerçekte olan |
 |---|---|
 | Lead kaydı (28 Kasım akşamı değişti) | `GET /leads` ve `GET /leads/{id}` yalın: ad, konum, segment, ilgilendiği bilet, dil, kaynak, iletişim, sürüm. İzinler, aşama, bütçe, itiraz ve ayrıntılar lead kaydında yok. İzin ve aşama yalnızca `GET /runs/{run_id}/state` içinde. İstemci eksik alanları oradan tamamlar; durum okunamazsa izin "bilinmiyor" sayılır, eski izin kullanılmaz, o uyanış ertelenir ve müşteri yeniden denenir (kalıcı olarak susturulmaz). Sahte sandbox'ta bu biçim `lean`. |
+| Sözleşme güncellemesi (29 Kasım sabahı okundu) | Uç nokta listesi aynı (63). Lead kaydının yalın biçimi artık sözleşmede de yazıyor; yeni alanlar `also_speaks`, `consent_source`, `location.state` ve `location.time_zone`. Olay listesine `customer.approval_recorded` ve `consent.revoked` eklenmiş. `consent.revoked` olayının içeriği gözlenmedi; ajan içeriğe bakmaz, olayı "bu müşteriye bak" sinyali sayar ve güncel izni `/state` üzerinden okur (testi var). Sahte sandbox opt-out'ta bu olayı da yayımlar. |
 | Müşteri onayı | Müşteri fiyatı duyduktan sonra net bir "alıyorum" derse sunucu onayı o an kaydeder ve `customer.approval_recorded` olayı üretir (`payload`: `quote_id`, `approval_id`, `source`). Ajan bu durumda yeniden sormadan yer ayırır ve siparişi açar; onay kaydı yoksa sunucu 422 döndürür ve ajan bileti ve fiyatı geri okuyup sorar. |
 | Diğer okuma yanıtları | Karışık: bilet kimliği `id`, biletlerde iç içe `availability`; SSS `id`, `question`, `answer`. Çevirici katman (`sandbox/normalize.py`) hepsini tek biçime indirir. |
 | Olaylar | Alanlar `payload` içinde. Olay yokken `next_cursor` boş gelir. Önerilen yoklama aralığı 1 saniye. |

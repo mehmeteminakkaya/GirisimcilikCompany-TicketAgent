@@ -128,6 +128,6 @@ POST /v1/quotes
 - **A · İmzalı webhook:** HMAC imza + timestamp. 2xx başarılı sayılır, hata olursa tekrar denenir. Aynı olay birden fazla gelebilir.
 - **B · Cursor polling:** `GET /v1/events?after=<cursor>`. Localhost için tünel gerekmez, aynı olay şeması döner.
 
-Olay tipleri: simulation.started · simulation.turn · simulation.completed · message.queued · message.delivered · message.received · quote.created · ticket_hold.created · ticket_hold.expired · order.confirmed_mock · lead.updated · persona.selected
+Olay tipleri: simulation.started · simulation.turn · simulation.completed · message.queued · message.delivered · message.received · customer.approval_recorded · consent.revoked · quote.created · ticket_hold.created · ticket_hold.expired · order.confirmed_mock · lead.updated · persona.selected
 
 "sequence yalnızca event store sırasını gösterir. **Teslim sırası garanti değildir.** Agent'lar event_id ile tekrarlanan olayları ayıklamalıdır."

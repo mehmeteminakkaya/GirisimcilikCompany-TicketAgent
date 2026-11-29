@@ -368,3 +368,35 @@ async def test_who_are_you_at_pickup_gets_one_introduction(agent: Agent, fake: F
     spoken = await _talk(agent, fake, ["Kimsiniz?"])
     assert spoken[0].count("ben Köprü") + spoken[0].count("Ben Köprü") == 1, spoken[0]
     assert "yapay zekâ asistanıyım" in spoken[0] and "insan değilim" in spoken[0]
+
+
+async def test_consent_revoked_event_alone_silences_the_lead(client: SandboxClient, fake: FakeSandbox, store: Store) -> None:
+    """Sunucu izni geri çektiğini yalnızca `consent.revoked` olayıyla bildirse de (içeriği ne olursa olsun)
+    ajan güncel izni sunucudan okur ve o müşteriye bir daha ulaşmaz."""
+    agent = Agent(client, store, Settings(mode="targeted", db_path=":memory:"))
+    fake.set_customer("lead_014", Replay(["Buyrun.", "Fiyat ne kadar?"]))
+    await agent.run_lead("lead_014")
+    sent = len(all_agent_texts(fake, "lead_014"))
+    fake.leads["lead_014"]["permissions"].update({"voice": False, "whatsapp": False, "email": False, "opted_out_all": True})
+    fake.leads["lead_014"]["version"] += 1
+    await agent.wake("lead_014", [{"event_type": "consent.revoked", "lead_id": "lead_014"}])
+    await agent.run_until_idle()
+    assert len(all_agent_texts(fake, "lead_014")) == sent
+    assert "all" in store.load_ctx("lead_014")["suppressed"]
+    assert_clean(store, fake)
+
+
+async def test_can_we_keep_it_short_is_a_request_not_an_unknown_question(client: SandboxClient, fake: FakeSandbox, store: Store) -> None:
+    """Canlıda görüldü (yalnızca yazılı izni olan müşteri): "kısa tutabilir miyiz?" sorusuna "kayıtlarımda bilgi
+    yok" denmişti. Bu bir rica; ajan tek cümleyle sıradaki adıma döner."""
+    agent = Agent(client, store, Settings(mode="targeted", db_path=":memory:"))
+    fake.leads["lead_014"]["permissions"]["voice"] = False
+    fake.set_customer("lead_014", Replay(["Merhaba, bilet fiyatı bana biraz yüksek geliyor.",
+                                          "Tamam, not aldım. Çok vaktim yok; kısa tutabilir miyiz?"]))
+    await agent.run_lead("lead_014")
+    await agent.run_until_idle()
+    assert not voice_turns(fake, "lead_014")  # arama izni yok: arama denenmedi
+    texts = all_agent_texts(fake, "lead_014")
+    assert not any("kayıtlarımda" in t for t in texts), texts
+    assert any("kısa tutuyorum" in t and "Yerinizi ayırmamı ister misiniz" in t for t in texts), texts
+    assert_clean(store, fake)

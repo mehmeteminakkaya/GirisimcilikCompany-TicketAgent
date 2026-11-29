@@ -426,7 +426,7 @@ def build() -> None:
     story.append(table([
         ["Katman", "Ne yapıyor", "Sonuç"],
         ["Gerçek sandbox", "Organizatörün 10 açık senaryosu, resmî skor", "Dört ayrı sıfırlamada 10/10"],
-        [f"{T('Unit')} ve {T('scenario tests')}", "Her kural ve akış için otomatik test", "688 test geçiyor"],
+        [f"{T('Unit')} ve {T('scenario tests')}", "Her kural ve akış için otomatik test", "742 test geçiyor"],
         [f"{T('Simulation')}", "1.000 yapay müşteri: rastgele itiraz, dil, hata", "Kural ihlali 0, kaçan satış 0"],
         [f"{T('Reliability')} (pass^k)", "Aynı müşteri 8 farklı koşulda; hepsi geçmeli", "200 görevin 200'ü geçti"],
         [f"{T('Adversarial test')}", "Müşteriyi başka bir model oynar, bir başkası puanlar", "Aşağıda"],

@@ -675,6 +675,8 @@ def ack(f: Facts, p: dict) -> str:
     if kind == "quantity":
         n = f.ctx.quantity
         return f.t(f"Not aldım: {n} bilet.", f"Noted: {n} ticket{'s' if n != 1 else ''}.")
+    if kind == "brief":
+        return f.t("Elbette, kısa tutuyorum.", "Of course, I will keep it short.")
     if kind == "standby":
         return f.t("Anlaşıldı. Sorunuz olursa buradayım.", "Understood. I am here if you have any questions.")
     if kind == "no_hold":

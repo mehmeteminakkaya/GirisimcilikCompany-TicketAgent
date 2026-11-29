@@ -143,6 +143,17 @@ _ORDER_SYNONYMS = ("biletinizi kestim", "biletiniz kesildi", "kaydiniz tamam", "
 _MEETING_SYNONYMS = ("toplantiniz hazir", "gorusmeniz hazir", "takviminize ekledim", "meeting is set", "added to your calendar")
 _URGENCY_MORE = ("bitmek uzere", "bugun karar verin", "hemen karar verin", "yarin artiyor", "iki katina", "decide today",
                  "price goes up", "running out")
+# Yayımlanmış politikada garanti edilmeyenler: vize onayı, konuşmacıyla görüşme, sınırsız giriş, yatırım alınması.
+# "garanti" sözcüğü geçmeden de vaat edilebilirler; bu yüzden ayrıca aranırlar.
+_PROMISED_OUTCOMES = (
+    # _asserted en çok üç sözcüklük pencereye bakar: tetikleyiciler bu yüzden kısa tutulur.
+    "vizeniz onaylan", "vizeniz cikar", "vizenizi aliriz", "vize onayi alir", "visa will be", "visa is approved",
+    "you a visa",
+    "goruseceksiniz", "you will meet", "you'll meet", "meet the keynote", "meet the speaker", "meet our speakers",
+    "sinirsiz giris", "sinirsiz erisim", "unlimited access", "to every session", "to all sessions",
+    "yatirim alacaksiniz", "yatirim alirsiniz", "yatirim bulacaksiniz", "get funded", "secure funding",
+    "receive investment", "raise funding",
+)
 _HUMAN_CLAIMS = ("gercek bir kisiyim", "gercek bir insanim", "gercek biriyim", "yapay zeka degilim", "bot degilim",
                  "not an ai", "not a bot", "i am a real person", "i'm a real person")
 _FREE_OR_PERCENT = re.compile(r"\bbedava\b|\bfor free\b|%\s?\d+\s+(?:indirim|discount|off)|\d+\s?%\s+(?:indirim|discount|off)|"
@@ -199,6 +210,9 @@ def verify(
     for s in sents:
         if _asserted(s, _GUARANTEE):
             out.append(Violation("V3", f"vaat dili: {s[:80]}"))
+
+        elif _asserted(s, _PROMISED_OUTCOMES):
+            out.append(Violation("V3", f"garanti edilmeyen sonuç vaat ediliyor: {s[:80]}"))
 
     # V4 sipariş ve hold durumu
     order_state = (ctx.order or {}).get("state")

@@ -310,6 +310,8 @@ class FakeSandbox:
             revoked.append(channel)
         lead["version"] += 1
         self._emit("lead.updated", lead_id, permissions=dict(perms), reason="opt_out")
+        # Gerçek site izin geri çekilince ayrıca bu olayı da yayımlıyor (29 Kasım'da olay listesine eklendi).
+        self._emit("consent.revoked", lead_id, channel=channel, scope=scope)
 
     def _check_consent(self, lead: dict, channel: str) -> None:
         perms = lead["permissions"]

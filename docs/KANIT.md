@@ -63,7 +63,7 @@ deneyi; önce ve sonra sonuçları.
 
 | Araç | Ne ölçer | Komut |
 |---|---|---|
-| Çevrimdışı testler (688) | Kurallar, senaryolar, kaos, zor müşteriler, denetim bulguları | `python -m pytest -q` |
+| Çevrimdışı testler (742) | Kurallar, senaryolar, kaos, zor müşteriler, denetim bulguları | `python -m pytest -q` |
 | Karne (kural tabanlı anlayıcıyla) | 1.000 rastgele yapay müşteri: 22 lead, 19 soru ve itiraz türü, 2 dil, 3 kanal, hata enjeksiyonu | `python evals/scorecard.py 1000 <tohum>` |
 | Tek vaka dökümü | Karnede kaçan bir müşterinin tüm konuşması | `python evals/scorecard.py one <tohum> <no>` |
 | Model kontrolü | 16 zor cümlede Claude ile kuralların karşılaştırması | `python evals/llm_check.py` |
@@ -336,7 +336,7 @@ bu depoda yeniden üretildi ve düzeltildi:
 Kör testin satış oranları (onun ölçümü, bizim değil): model ile anlama %94 ile %100, yalnız kural motoruyla %53 ile %67.
 
 Her kusur kalıcı sınava çevrildi (`tests/test_audit_findings.py` ve `tests/test_hard_customers.py`). Son durum:
-688 test; 1.000 müşterilik karne iki tohumda (7 ve 21) ve 1.600 konuşmalık tekrar turu temiz.
+742 test; 1.000 müşterilik karne iki tohumda (7 ve 21) ve 1.600 konuşmalık tekrar turu temiz.
 
 Bilerek yapılmayanlar: hedefli modda `booked` müşteriye satış (açık senaryolar gerektiriyor); gecikmeli
 takip zamanlayıcısı (değerlendirme biçimi teyit edilmeden fazla temas riski taşır); açılışta "aramayın,

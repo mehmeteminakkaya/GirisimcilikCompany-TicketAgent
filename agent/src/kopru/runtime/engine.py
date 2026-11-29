@@ -45,6 +45,8 @@ _PASS_WORDS = ("ekibe ilet", "iletin", "iletir misiniz", "ilet lutfen", "pass it
 _PICKUP_WORDS = ("buyrun", "efendim", "alo", "hello", "dinliyorum", "musait", "go ahead", "kisa tut", "vakt", "hizli",
                  "quick", "short", "time", "kim ", "kimsiniz", "who", "neden ar", "why", "ne icin", "konusabiliriz",
                  "tabii", "sure", "yes", "evet", "hayir", "no,")
+_BRIEF_WORDS = ("kisa tut", "kisa kes", "kisaca", "hizli ol", "hizlica", "vaktim yok", "vaktim az", "keep it short",
+                "keep it brief", "be brief", "make it quick", "be quick", "short on time")
 _BYE_WORDS = ("iyi gunler", "gorusuruz", "gorusmek uzere", "hosca kal", "kolay gelsin", "iyi aksamlar", "bye",
               "take care", "have a good", "talk later", "kendinize iyi bakin")
 
@@ -176,6 +178,13 @@ class Engine:
             # Müşteri bir şey soruyorsa konuşma kesilmez ve susulmaz: elimizde daha net bir yanıt olmadığı
             # dürüstçe söylenir ve soruyu ekibe iletmek önerilir. Bu da az önce söylendiyse eski davranış geçerli.
             told = bool(previous) and ("ötesinde kayıtlarımda" in previous or "beyond what I just told you" in previous)
+            asked = [c for c in re.split(r"[,.;!]", text) if "?" in c]
+            if asked and all(_has_any(fold(c), _BRIEF_WORDS) for c in asked) and ctx.quote and not ctx.order                     and not ctx.no_more_offers and "kısa tutuyorum" not in (previous or "") and "keep it short" not in (previous or ""):
+                # "Kısa tutabilir miyiz?": yanıtlanamayan bir soru değil. Tek cümleyle sıradaki adıma dönülür.
+                short = self._finish(ctx, channel, [(M.ACK, {"kind": "brief"}), (M.OFFER_HOLD, {})],
+                                     Reply(after=list(reply.after)))
+                if short.text:
+                    return short
             if "?" in text and not told:
                 honest = self._finish(ctx, channel, [(M.NOT_IN_RECORDS, {"beyond": True})], Reply(after=list(reply.after)),
                                       force=True)
@@ -380,7 +389,10 @@ class Engine:
         # o soru gerçektir: yalnızca soru taşıyan TÜM parçalar selam kalıbıysa yok sayılır.
         asked = [c for c in re.split(r"[,.;!]", text) if "?" in c]
         pickup = all(_has_any(fold(c), _PICKUP_WORDS) or len(c.split()) < 2 for c in asked)
-        reactive = await self._reactive(ctx, channel, u, text, reply, allow_unknown=not (greeting_answer and pickup))
+        # "Kısa tutabilir miyiz?" bilgi sorusu değil, bir ricadır: "kayıtlarımda yok" denmez, sıradaki adım kısa söylenir.
+        brief = bool(asked) and all(_has_any(fold(c), _BRIEF_WORDS) for c in asked)
+        reactive = await self._reactive(ctx, channel, u, text, reply,
+                                        allow_unknown=not ((greeting_answer and pickup) or brief))
 
         # 8. Kanal değiştirme isteği.
         if u.wants_channel:
