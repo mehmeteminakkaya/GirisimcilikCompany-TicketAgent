@@ -59,6 +59,9 @@ class Agent:
         self._local_epoch = 0
         self._kb_stale = False
         self._targets: dict[str, str | None] = {}
+        self._retry: dict[str, int] = {}  # uyanışı sandbox hatasıyla yarım kalan lead'ler ve deneme sayıları
+        self._retry_events: dict[str, list[dict[str, Any]]] = {}  # o uyanışların işlenemeyen olayları
+        self._drop_cursor = False
         self._locks: dict[str, asyncio.Lock] = {}
         self.commerce = Commerce(client, self.effects, lambda: self.kb, lambda: self.run_key, self.today)
         self.engine = Engine(kb=lambda: self.kb, commerce=self.commerce, store=store, settings=settings,
@@ -82,7 +85,10 @@ class Agent:
             return False
         self.run_key = key
         self.store.set_run(key)
-        self.cursor = self.store.get_meta("cursor")
+        self.cursor = None if self._drop_cursor else self.store.get_meta("cursor")
+        if self._drop_cursor:
+            self.store.set_meta("cursor", None)
+            self._drop_cursor = False
         self.kb = await KnowledgeBase.load(self.client)
         self._kb_stale = False
         self._targets.clear()
@@ -121,7 +127,8 @@ class Agent:
         """Hedefli mod: tek lead için yolculuğu başlatır ve sakinleşene kadar sürdürür."""
         await self.sync_run()
         self._targets[lead_id] = scenario_id
-        await self.wake(lead_id)
+        # Geçici bir sandbox hatası koşuyu çökertmez: lead yeniden denenmek üzere sıraya alınır.
+        await self._wake_many([(lead_id, ())])
         await self.run_until_idle()
         return await self.load_ctx(lead_id)
 
@@ -136,7 +143,7 @@ class Agent:
         lead_ids = self.store.lead_ids()
         for lead_id in lead_ids:
             self._targets.setdefault(lead_id, None)
-            await self.wake(lead_id)
+        await self._wake_many([(lead_id, ()) for lead_id in lead_ids])
         await self.run_until_idle()
         return len(lead_ids)
 
@@ -165,18 +172,33 @@ class Agent:
         return report
 
     async def _wake_many(self, items: Iterable[tuple[str, Iterable[dict[str, Any]]]]) -> None:
-        """Birden çok lead'i sınırlı eşzamanlılıkla uyandırır. Bir lead'deki hata diğerlerini durdurmaz;
-        tümü bittikten sonra ilk hata yeniden fırlatılır (yarım kalan iş bir sonraki uyanışta tamamlanır)."""
+        """Birden çok lead'i sınırlı eşzamanlılıkla uyandırır. Bir lead'deki sandbox hatası (geçici kesinti,
+        beklenmeyen hata kodu) diğer lead'leri ve koşuyu durdurmaz: iz kaydına yazılır ve o lead birkaç kez
+        yeniden denenmek üzere sıraya alınır. Sandbox dışı hatalar (program hatası, süreç ölümü) yine fırlatılır."""
         gate = asyncio.Semaphore(max(1, self.settings.max_parallel_leads))
+        pairs = [(lead_id, list(events)) for lead_id, events in items]
 
         async def one(lead_id: str, events: Iterable[dict[str, Any]]) -> None:
             async with gate:
                 await self.wake(lead_id, events)
 
-        results = await asyncio.gather(*(one(lead_id, events) for lead_id, events in items), return_exceptions=True)
-        for result in results:
-            if isinstance(result, BaseException):
-                raise result
+        results = await asyncio.gather(*(one(lead_id, events) for lead_id, events in pairs), return_exceptions=True)
+        fatal: BaseException | None = None
+        for (lead_id, events), result in zip(pairs, results):
+            if isinstance(result, (SandboxError, SandboxUnavailable)):
+                self._retry[lead_id] = self._retry.get(lead_id, 0) + 1
+                # Yarım kalan uyanışın olayları saklanır: onay ya da sipariş olayı yeniden denemede kaybolmaz.
+                kept = self._retry_events.setdefault(lead_id, [])
+                seen = {e.get("event_id") for e in kept}
+                kept.extend(e for e in events if e.get("event_id") not in seen)
+                self.store.trace("wake_failed", lead_id, {"error": str(result)[:200], "attempt": self._retry[lead_id]})
+            elif isinstance(result, BaseException):
+                fatal = fatal or result
+            else:
+                self._retry.pop(lead_id, None)
+                self._retry_events.pop(lead_id, None)
+        if fatal:
+            raise fatal
 
     async def run_until_idle(self, max_rounds: int = 80) -> int:
         """Olayları okur ve ilgili lead'leri uyandırır; yeni olay kalmayınca durur."""
@@ -191,9 +213,11 @@ class Agent:
             except SandboxError as err:
                 if err.code != "BAD_REQUEST":
                     raise
-                # Cursor geçersiz: run sıfırlanmış olabilir. Temiz bir ad alanında baştan başla.
+                # Cursor geçersiz: run sıfırlanmış olabilir. Temiz bir ad alanında baştan başla. Run anahtarı
+                # değişmese bile kayıtlı imleç atılır; yoksa aynı geçersiz imleç geri yüklenir ve döngü boşa döner.
                 self._local_epoch += 1
                 self.run_key, self.cursor = "unset", None
+                self._drop_cursor = True
                 continue
             fresh = [e for e in page.get("data", []) if self.store.mark_event(e)]
             self.cursor = page.get("next_cursor") or self.cursor  # olay yokken imleç boş gelir
@@ -202,9 +226,13 @@ class Agent:
             for event in sorted(fresh, key=lambda e: e.get("sequence", 0)):
                 if event.get("lead_id"):
                     by_lead.setdefault(event["lead_id"], []).append(event)
-            await self._wake_many((lead_id, events) for lead_id, events in by_lead.items()
-                                  if any(self._wakes(e) for e in events))
-            idle = idle + 1 if not fresh and not page.get("has_more") else 0
+            waking = {lead_id: events for lead_id, events in by_lead.items() if any(self._wakes(e) for e in events)}
+            # Önceki turda sandbox hatasıyla yarım kalan lead'ler (en çok üç deneme) yeniden uyandırılır.
+            retrying = [lead_id for lead_id, n in self._retry.items() if n <= 3 and lead_id not in waking]
+            await self._wake_many(
+                [(lead_id, self._retry_events.get(lead_id, []) + events) for lead_id, events in waking.items()]
+                + [(lead_id, list(self._retry_events.get(lead_id, []))) for lead_id in retrying])
+            idle = idle + 1 if not fresh and not page.get("has_more") and not retrying else 0
         return rounds
 
     def _wakes(self, event: dict[str, Any]) -> bool:
@@ -226,6 +254,11 @@ class Agent:
             await self._refresh_kb()
             before = dict((self.store.load_ctx(lead_id) or {}).get("permissions", {}))
             ctx = await self.load_ctx(lead_id)
+            if ctx.permissions_unknown:
+                # İzin okunamadı (geçici arıza). Bu uyanış hiçbir şey yapmadan ve HİÇBİR ŞEY KAYDETMEDEN bırakılır:
+                # kanal bastırılmaz, gelen mesaj "görüldü" sayılmaz, CRM'e opt-out yazılmaz. Çağıran taraf bu
+                # lead'i olaylarıyla birlikte yeniden dener; izin okunabildiğinde iş kaldığı yerden sürer.
+                raise SandboxUnavailable("izin bilgisi okunamadı; uyanış ertelendi")
             order_done = eligibility_result = None
             failed: list[dict[str, Any]] = []
             for event in events:
@@ -279,6 +312,11 @@ class Agent:
                 # Reddedilen ya da bırakılan bilet için, yazılı takip istemeyen ya da herhangi bir kanalı kapatmış
                 # müşteriye sonuç bildirimi gönderilmez.
                 await self._notify(ctx, [(M.ELIGIBILITY, {"phase": eligibility_result})], "uygunluk",
+                                   (ctx.eligibility or {}).get("request_id"))
+            elif eligibility_result == "rejected" and (ctx.order or {}).get("state") == "pending_approval" \
+                    and not ctx.suppressed:
+                # Müşteriye "sonucu size bildireceğim" denmişti: onay bekleyen siparişte ret de bildirilir.
+                await self._notify(ctx, [(M.ELIGIBILITY, {"phase": "rejected"})], "uygunluk-ret",
                                    (ctx.eligibility or {}).get("request_id"))
             if self._should_start(ctx):
                 await self.start_outreach(ctx, scenario_id=self._targets.get(lead_id))
@@ -377,14 +415,19 @@ class Agent:
         if asks and opening.text:
             # Müşteri telefonu bir soruyla açtı: selamın ardından aynı turda sorusu yanıtlanır.
             ctx.transcript[:] = [t for t in ctx.transcript if not (t["speaker"] == "customer" and t["text"] == first)]
-            answer = await self.engine.handle(ctx, "voice", first)  # müşterinin sözünü kayda kendisi ekler
+            self.engine.greeted_now.add(ctx.lead_id)  # aynı turda selam verildi: kimlik cümlesi yinelenmez
+            try:
+                answer = await self.engine.handle(ctx, "voice", first)  # müşterinin sözünü kayda kendisi ekler
+            finally:
+                self.engine.greeted_now.discard(ctx.lead_id)
             if answer.text and len(opening.text) + len(answer.text) < 470:
                 answer.text = f"{opening.text} {answer.text}"
                 opening = answer
             elif answer.text:
                 answer.after = opening.after + answer.after
                 opening = answer  # ikisi birlikte çok uzun: yanıt öncelikli (kimlik beyanı yanıtın başına eklenir)
-                opening.text = opening.text if len(opening.text) > 380 else f"{self.engine.identity(ctx)} {opening.text}"
+                short = len(opening.text) <= 380 or not self.engine.has_identity(ctx, opening.text)
+                opening.text = f"{self.engine.identity(ctx)} {opening.text}" if short else opening.text
         await self._voice_loop(ctx, opening)
         return True
 
@@ -437,8 +480,10 @@ class Agent:
                 break
             customer_text = (result.get("next") or {}).get("text", "")
             if k + 2 >= self.settings.voice_max_agent_turns:
-                ctx.add_turn("voice", "customer", redact(customer_text))
-                reply = self.engine.wrap_up(ctx, "voice")  # tur bütçesi doldu
+                # Tur bütçesi doldu. Müşterinin bu son sözü yanıtlanmayacak ama opt-out ya da "bir şey
+                # göndermeyin" içeriyorsa kapanış cümlesinden ve görüşme sonrası adımlardan ÖNCE uygulanır.
+                self._hear_last_words(ctx, customer_text, after)
+                reply = self.engine.wrap_up(ctx, "voice")
             else:
                 reply = await self.engine.handle(ctx, "voice", customer_text)
         await self._end_call(ctx, sim_id, disposition, after)
@@ -518,11 +563,35 @@ class Agent:
         if not ctx.channel_open(channel):
             ctx.last_inbound[channel] = last_id  # kanal kapalı: yanıt verilmez
             return
+        before = self._progress(ctx)
         reply = await self.engine.handle(ctx, channel, "\n".join(m.get("text", "") for m in new))
         ctx.last_inbound[channel] = last_id
+        # Yanıt sınırı: müşteri yazdıkça sonsuza dek yanıt verilmez. Satışta ilerleme varsa sayaç sıfırlanır;
+        # yoksa sınırda konu bir kez ekibe bağlanır, sonrasında yalnızca ilerleme getiren ya da onay bekleyen
+        # mesajlara yanıt gider. Opt-out ve satın alma her durumda işlenir (yukarıdaki handle çağrısı).
+        count, cap = ctx.replies.get(channel, 0), self.settings.max_replies_without_progress
+        if self._progress(ctx) != before:
+            ctx.replies[channel] = 0
+        elif count < cap:
+            ctx.replies[channel] = count + 1
+        elif (ctx.pending(channel) or {}).get("type") != "check":
+            ctx.replies[channel] = count + 1
+            if count > cap:
+                self.store.trace("REPLY_CAP", ctx.lead_id, {"channel": channel, "count": count})
+                return
+            reply = self.engine.notify(ctx, channel, [(M.CLOSE, {"kind": "stuck"})])
+            reply.after = [{"do": "followup_task", "summary": (
+                f"Müşteri {channel} kanalında {cap} yanıttan sonra da yazmayı sürdürdü; satışta ilerleme yok. "
+                "Ajan bu kanalda yanıt vermeyi bıraktı, bir ekip üyesi dönüş yapmalı.")}]
         await self._send(ctx, channel, reply, keys.reply_key(self.run_key, ctx.lead_id, channel, last_id))
         for item in reply.after:
             await self._do_after(ctx, item, channel)
+
+    @staticmethod
+    def _progress(ctx: LeadContext) -> tuple[Any, ...]:
+        """Satışta ilerlemenin izi: yer ayırma, sipariş ve izin durumu."""
+        return ((ctx.hold or {}).get("hold_id"), (ctx.order or {}).get("order_id"), (ctx.order or {}).get("state"),
+                tuple(sorted(ctx.suppressed)), ctx.no_followup, ctx.not_interested, ctx.handoff)
 
     async def _send(self, ctx: LeadContext, channel: str, reply: Reply, key: str, *, transactional: bool = False) -> bool:
         if not reply.text:

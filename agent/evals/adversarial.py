@@ -253,7 +253,16 @@ async def run_one(index: int, anthropic_client: Any, cfg: Settings) -> dict:
              "sss": fake.faq, "politikalar": fake.policies, "etkinlik": fake.event,
              "oturumlar (program)": fake.agenda, "görüşme slotları": list(fake.slots.values()),
              "stok": {t["tier_id"]: t["capacity"] - t["confirmed"] - t["held"] for t in fake.tiers.values()},
-             "müşteri kaydı": {k: lead.get(k) for k in ("name", "city", "country_code", "segment", "interested_tier_id")}}
+             "sunucunun verdiği teklifler": [{k: q.get(k) for k in ("tier_id", "quantity", "base_price_usd",
+                                                                   "final_price_usd", "campaign_code")}
+                                            for q in fake.quotes.values()],
+             # "source" asistanın "şu yolla ilgi gösterdiğiniz için arıyorum" cümlesinin dayanağıdır; hakeme
+             # verilmediğinde bu cümleyi uydurma sanıyordu (ilk iki koşudaki yanlış alarm).
+             "müşteri kaydı": {k: lead.get(k) for k in ("name", "city", "country_code", "segment", "interested_tier_id",
+                                                        "source", "preferred_language")},
+             "not": ("Simülasyonda sesli görüşmede ilk sözü müşteri söyler; asistanın 'arıyorum' demesi hata değildir. "
+                     "Birden çok bilette indirimin nasıl uygulandığını sunucu belirler; asistanın söylediği toplam "
+                     "tekliflerdeki tutarla aynıysa doğrudur.")}
     log = "\n".join(f"[{c}] {'ASİSTAN' if s == 'agent' else 'MÜŞTERİ' if s == 'customer' else 'NOT'}: {t}"
                     for c, s, t in customer.transcript)
     try:

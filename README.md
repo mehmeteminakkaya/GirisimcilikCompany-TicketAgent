@@ -22,12 +22,16 @@ SPIN Selling (Rackham) · Gap Selling (Keenan) · The Culture Map (Meyer) · Nev
 
 ## Hızlı başlangıç (çevrimdışı)
 
-Python 3.11 veya üstü, `httpx` ve `pytest` yeterli. Aşağıdaki komutlar gerçek sandbox'a hiçbir istek atmaz.
+Python 3.11 veya üstü gerekir. Aşağıdaki komutlar gerçek sandbox'a ve model API'sine hiçbir istek atmaz.
 
 ```powershell
 cd agent
-python -m pytest
-python evals/transcript.py lead_014 objections=investor_guarantee,travel_cost buy_channel=whatsapp wants_email_program=1
+pip install -e ".[dev,llm]"
+python -m pytest -q
+python evals/scorecard.py 1000 7
+python evals/replay.py lead_014 "Buyrun." "Fiyat ne kadar?"
 ```
+
+Jüri için özet [docs/TEK-SAYFA.md](docs/TEK-SAYFA.md), ölçümler [docs/KANIT.md](docs/KANIT.md), takım kılavuzu [docs/Kopru-nasil-calisir.pdf](docs/Kopru-nasil-calisir.pdf), demo akışı [docs/DEMO.md](docs/DEMO.md).
 
 Gerçek sandbox'a bağlanmak kod düzeyinde kilitlidir. Kilidin nasıl açılacağı [agent/.env.example](agent/.env.example) dosyasında; anahtarlar yalnızca `.env` dosyasına yazılır ve asla commit'lenmez.

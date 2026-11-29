@@ -34,8 +34,19 @@ _ASKING = {M.PROBE: "discovery", M.OFFER_HOLD: "offer_hold", M.ASK_CONFIRM: "ord
 _ANSWER_TOPICS = ("includes", "payment", "contact", "invoice", "visa", "refund", "speakers", "venue", "dates", "eligibility", "availability",
                   "program", "audience", "who")
 _PROBLEM_KINDS = ("sold_out", "not_eligible", "confirm_missing")
-_NO_MORE_OFFERS = ("bir daha sormayin", "tekrar sormayin", "sormayin artik", "teklif etmeyin", "israr etmeyin",
+_NO_MORE_OFFERS = ("bir daha sormayin", "bir daha da sormayin", "tekrar sormayin", "sormayin artik", "teklif etmeyin",
+                   "israr etmeyin", "ayirmayin", "ayirtmayin", "yer ayirma", "don't reserve", "do not reserve",
                    "don't ask me", "do not ask me", "stop asking", "don't ask again", "stop offering", "stop pushing")
+
+
+_PASS_WORDS = ("ekibe ilet", "iletin", "iletir misiniz", "ilet lutfen", "pass it", "pass my question", "pass that",
+               "pass this", "pass both", "pass them", "pass these", "pass those", "pass my questions",
+               "forward it", "forward them", "forward my question")
+_PICKUP_WORDS = ("buyrun", "efendim", "alo", "hello", "dinliyorum", "musait", "go ahead", "kisa tut", "vakt", "hizli",
+                 "quick", "short", "time", "kim ", "kimsiniz", "who", "neden ar", "why", "ne icin", "konusabiliriz",
+                 "tabii", "sure", "yes", "evet", "hayir", "no,")
+_BYE_WORDS = ("iyi gunler", "gorusuruz", "gorusmek uzere", "hosca kal", "kolay gelsin", "iyi aksamlar", "bye",
+              "take care", "have a good", "talk later", "kendinize iyi bakin")
 
 
 def _has_any(text: str, needles: tuple[str, ...]) -> bool:
@@ -73,6 +84,7 @@ class Engine:
         self._kb, self.commerce, self.store, self.settings = kb, commerce, store, settings
         self.understander = understander or RuleUnderstander()
         self.writer = writer  # isteğe bağlı yazım katmanı (llm/writer.py); None ise şablon olduğu gibi gider
+        self.greeted_now: set[str] = set()  # bu turda selamı ayrıca verilen müşteriler (agent._voice_call)
         self._acks: dict[tuple[str, str], str] = {}
         self._cores: dict[tuple[str, str], str] = {}  # kanaldaki son şablon metni (tekrar denetimi için)
 
@@ -94,6 +106,9 @@ class Engine:
         """Kısa kimlik cümlesi (yapay zekâ beyanı dahil)."""
         facts = T.Facts(self._kb(), ctx, "voice", ctx.language)
         return facts.t(f"Merhaba, {T._identity(facts)}.", f"Hello, {T._identity(facts)}.")
+
+    def has_identity(self, ctx: LeadContext, text: str) -> bool:
+        return T._identity(T.Facts(self._kb(), ctx, "voice", ctx.language)).lower() in text.lower()
 
     def recap(self, ctx: LeadContext, channel: str = "whatsapp") -> Reply:
         """Ses görüşmesinden sonraki yazılı özet."""
@@ -131,7 +146,7 @@ class Engine:
 
     def wrap_up(self, ctx: LeadContext, channel: str) -> Reply:
         """Tur bütçesi doldu: görüşmeyi yazılı takibe bağlayarak kapat."""
-        target = written_channel(ctx)
+        target = None if ctx.no_followup else written_channel(ctx)  # yazılı takip istemeyene özet sözü verilmez
         reply = Reply()
         if target:
             ctx.preferred_channel = ctx.preferred_channel or target
@@ -170,6 +185,19 @@ class Engine:
                 closing = self.wrap_up(ctx, channel)  # müşteri sustu: görüşme yazılı takibe bağlanarak kapanır
                 closing.after = reply.after + closing.after
                 return closing
+            if channel == "voice" and "?" not in text and _has_any(fold(text), _BYE_WORDS):
+                # Müşteri vedalaşıyor: bu bir tıkanma değildir; kısa ve nazik kapanış yapılır.
+                closing = self._finish(ctx, channel, [(M.CLOSE, {"kind": "done"})], Reply(), end=True,
+                                       disposition="completed" if ctx.order else "follow_up_requested", force=True)
+                closing.after = reply.after + closing.after
+                return closing
+            standby = T.ack(T.Facts(self._kb(), ctx, channel, ctx.language), {"kind": "standby"})
+            if channel == "voice" and "?" not in text and previous != standby:
+                # Anlaşılamayan kısa bir söz ("hmm", "bilmem", "make it 1") görüşmeyi kapatma sebebi değildir:
+                # bir kez kısa bir cümleyle karşılanır. Yinelenirse aşağıdaki kapanış geçerlidir.
+                waiting = self._finish(ctx, channel, [(M.ACK, {"kind": "standby"})], Reply(after=list(reply.after)), force=True)
+                if waiting.text:
+                    return waiting
             if channel == "voice":
                 # Aynı şeyi üçüncü kez söylemek yerine görüşme dürüstçe ekibe bağlanır.
                 target = written_channel(ctx)
@@ -231,8 +259,15 @@ class Engine:
             return self._finish(ctx, channel, [(M.HANDOFF, {})], reply, end=voice, disposition="follow_up_requested")
 
         # 3. İlgisizlik. Paylaşım teklifine ya da "bu tarihlerde katılabilir misiniz" sorusuna hayır da böyledir.
-        declined_offer = bool(pending) and pending["type"] in ("share_offer", "schedule_check") and u.negate \
+        declined_offer = bool(pending) and pending["type"] == "schedule_check" and u.negate \
             and not u.affirm and not u.questions
+        # "Bileti ve fiyatı paylaşayım mı?" sorusuna hayır bir ilgisizlik beyanı değildir: müşteri yalnızca soru
+        # sormak istiyor olabilir. Görüşme kapatılmaz; teklif de yinelenmez.
+        if bool(pending) and pending["type"] == "share_offer" and u.negate and not u.affirm and not u.questions \
+                and not u.not_interested and u.purchase == "none":
+            ctx.no_more_offers = True
+            ctx.set_pending(channel, None)
+            return self._finish(ctx, channel, [(M.ACK, {"kind": "standby"})], reply)
         # Tarih sorusuna yeniden "katılamam" yanıtı: aynı soru ikinci kez sorulmaz.
         cannot_attend = bool(pending) and pending["type"] == "schedule_check" and "schedule" in u.objections
         if (u.not_interested or declined_offer or cannot_attend) and u.purchase not in ("explicit_yes", "intent"):
@@ -262,13 +297,24 @@ class Engine:
                                 disposition="follow_up_requested", force=True)
 
         # 5. Yalnızca teşekkür veya veda.
+        farewell = "?" not in text and _has_any(fold(text), _BYE_WORDS)
+        # Müşteri vedalaşırken "sorumu da iletin" dediyse görev açılır ve teyit edilir; ardına teklif eklenmez.
+        passing = bool(ctx.open_question) and _has_any(fold(text), _PASS_WORDS) and not u.negate
+        if passing and "combine" in u.questions and not u.codes:
+            u.questions.remove("combine")  # "ikisini de iletin" bir kod birleştirme sorusu değildir
         substantive = bool(u.questions or u.objections or u.purchase != "none" or u.wants_channel or u.slots
                            or u.wants_language)
-        if u.thanks and not substantive:
+        if (u.thanks or farewell) and not substantive:
+            closing: list[tuple[str, dict]] = []
+            if passing:
+                reply.after.append({"do": "followup_task", "summary": (
+                    f"Müşterinin kayıtlardan yanıtlanamayan sorusu ekibe iletildi: {ctx.open_question[:600]}")})
+                ctx.open_question = None
+                closing.append((M.ACK, {"kind": "passed"}))
             if voice:
-                return self._finish(ctx, channel, [(M.CLOSE, {"kind": "done"})], reply, end=True,
-                                    disposition="completed" if ctx.order else "follow_up_requested")
-            return reply
+                return self._finish(ctx, channel, closing + [(M.CLOSE, {"kind": "done"})], reply, end=True,
+                                    disposition="completed" if ctx.order else "follow_up_requested", force=True)
+            return self._finish(ctx, channel, closing, reply, force=True) if closing else reply
         ctx.engaged = True
 
         parts: list[tuple[str, dict]] = []
@@ -281,11 +327,19 @@ class Engine:
             return self._finish(ctx, channel, [(M.HANDOFF, {})], reply, end=voice, disposition="follow_up_requested")
 
         # Yanıtlayamadığımız soruyu ekibe iletme teklifine açık evet: takip görevi açılır.
-        if pending and pending["type"] == "pass_question" and u.affirm and not u.negate and not u.hedge and not u.questions:
-            question = str(pending.get("question") or "")[:300]
+        # Müşteri açıkça "iletin" derse de açılır: o turda başka bir şey sorulmuş, satın almaya geçilmiş ya da
+        # bekleyen soru başka bir soruyla değişmiş olsa bile iletme isteği kaybolmaz.
+        said_yes = bool(pending) and pending["type"] == "pass_question" and u.affirm and not u.negate \
+            and not u.hedge and not u.questions
+        asked_to_pass = bool(ctx.open_question) and _has_any(fold(text), _PASS_WORDS) and not u.negate
+        if asked_to_pass and "combine" in u.questions and not u.codes:
+            u.questions.remove("combine")  # "ikisini de iletin" bir kod birleştirme sorusu değildir
+        if said_yes or asked_to_pass:
+            question = str(ctx.open_question or (pending or {}).get("question") or "")[:600]
             reply.after.append({"do": "followup_task",
                                 "summary": f"Müşterinin kayıtlardan yanıtlanamayan sorusu ekibe iletildi: {question}"})
             parts.append((M.ACK, {"kind": "passed"}))
+            ctx.open_question = None
 
         # Eşleştirme başvurusu teklifine açık evet: başvuru açılır; durum "talep edildi" olarak aktarılır.
         if pending and pending["type"] == "matchmaking_offer" and u.affirm and not u.negate and not u.hedge and not u.questions:
@@ -296,25 +350,37 @@ class Engine:
         # 6. Satın alma sinyalleri.
         confirming = bool(pending) and pending["type"] == "order_confirm"
         # Yer ayırma teklifine hayır ya da "bir daha sormayın": müşteri kendisi istemedikçe teklif yinelenmez.
-        if u.purchase == "explicit_no" or _has_any(fold(text), _NO_MORE_OFFERS):
+        refused = _has_any(fold(text), _NO_MORE_OFFERS)
+        if u.purchase == "explicit_no" or refused:
             ctx.no_more_offers = True
         elif u.purchase in ("intent", "explicit_yes"):
             ctx.no_more_offers = False
+        if refused and not confirming and not u.questions and u.purchase in ("none", "explicit_no"):
+            # "Yer ayırmayın, bir daha da sormayın": tek cümleyle kabul edilir; başka bir şey eklenmez.
+            ctx.set_pending(channel, None)
+            return self._finish(ctx, channel, parts + [(M.ACK, {"kind": "no_hold"})], reply)
         if confirming and u.purchase == "explicit_yes":
             return await self._after_confirm(ctx, channel, await self.commerce.confirm(ctx), reply, parts)
         if confirming and u.purchase == "explicit_no":
             reply.after.append({"do": "release_hold"})
             ctx.set_pending(channel, None)
-            return self._finish(ctx, channel, parts + [(M.CLOSE, {"kind": "declined"}), (M.OBJECTION, {"type": "think"})], reply)
+            # Ret açık: yer serbest bırakılır ve "neden?" diye üstelenmez.
+            return self._finish(ctx, channel, parts + [(M.CLOSE, {"kind": "declined"})], reply)
         if not confirming and u.purchase == "intent" and ctx.selling:
             return await self._to_confirmation(ctx, channel, reply, parts)
         if not confirming and u.purchase == "explicit_no":
-            # Yer ayırma teklifine hayır: ısrar edilmez, engel tek soruyla sorulur.
-            return self._finish(ctx, channel, parts + [(M.OBJECTION, {"type": "think"})], reply)
+            # Yer ayırma teklifine hayır: ısrar edilmez ve soru sorulmaz; kapı açık bırakılır.
+            return self._finish(ctx, channel, parts + [(M.ACK, {"kind": "no_hold"})], reply)
 
         # 7. Sorular ve itirazlar.
         greeting_answer = bool(pending) and pending["type"] == "bad_time"
-        reactive = await self._reactive(ctx, channel, u, text, reply, allow_unknown=not greeting_answer)
+        # Açılış sorusuna verilen "Efendim, buyrun?" ya da "kısa tutabilir miyiz?" bir bilgi sorusu değildir.
+        # Ama müşteri selamın ardından gerçek bir soru sorduysa ("otopark var mı?") o soru yok sayılmaz.
+        # Selam sözcüğü içeren bir cümlenin ardından ayrı bir soru geldiyse ("Evet müsaitim, otopark var mı?")
+        # o soru gerçektir: yalnızca soru taşıyan TÜM parçalar selam kalıbıysa yok sayılır.
+        asked = [c for c in re.split(r"[,.;!]", text) if "?" in c]
+        pickup = all(_has_any(fold(c), _PICKUP_WORDS) or len(c.split()) < 2 for c in asked)
+        reactive = await self._reactive(ctx, channel, u, text, reply, allow_unknown=not (greeting_answer and pickup))
 
         # 8. Kanal değiştirme isteği.
         if u.wants_channel:
@@ -356,6 +422,14 @@ class Engine:
                 parts.append((M.OBJECTION, {"type": "think"}))
             else:
                 steps = await self._next_step(ctx)
+                if reactive and steps == [(M.PROBE, {})]:
+                    # Az önce bir soruyu yanıtladık: ardına ilgisiz bir keşif sorusu yapıştırmak yerine ilerlemeyi
+                    # müşteriye bırakan tek soru sorulur. Fiyat bu turda zaten söylendiyse "fiyatı paylaşayım mı"
+                    # diye sorulmaz; sıradaki adım yer ayırma teklifidir.
+                    priced = any(self._states_price(p) or (p[0] == M.ANSWER and p[1].get("topic") == "price") for p in parts)
+                    steps = [] if ctx.no_more_offers else \
+                        [(M.OFFER_HOLD, {})] if priced and ctx.quote else [(M.ACK, {"kind": "share_offer"})]
+                    ctx.probed = True
                 # Fiyat tek kez söylenir: öneriyle birlikte geliyorsa ayrı fiyat yanıtı çıkarılır,
                 # fiyat zaten bir yanıtın içindeyse ayrıca tekrarlanmaz.
                 if any(move == M.PRICE for move, _ in steps):
@@ -627,6 +701,8 @@ class Engine:
         disposition: str | None = None,
         force: bool = False,
     ) -> Reply:
+        if ctx.lead_id in self.greeted_now:
+            parts = [(m, {**p, "greeted": True}) if m == M.ANSWER and p.get("topic") == "who" else (m, p) for m, p in parts]
         if not force:
             parts = M.filter_legal(parts, ctx, channel)
         parts = self._settle_ineligible(ctx, parts, reply)
@@ -667,6 +743,11 @@ class Engine:
                 ctx.price_presented = bool(ctx.quote)
             if move == M.OFFER_HOLD:
                 ctx.hold_offered = True
+            if move == M.NOT_IN_RECORDS:
+                # Yanıtlanamayan sorular birikir: müşteri "ikisini de iletin" derse hepsi göreve yazılır.
+                asked = ctx.last_customer_text()[:300]
+                if asked and asked not in (ctx.open_question or ""):
+                    ctx.open_question = f"{ctx.open_question} | {asked}"[:600] if ctx.open_question else asked
             if move == M.NO_GUARANTEE:
                 ctx.address_objection("investor_guarantee")
             if move == M.OBJECTION:

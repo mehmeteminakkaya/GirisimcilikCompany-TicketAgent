@@ -88,8 +88,38 @@ def money(amount: float, lang: str, channel: str) -> str:
 
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-_CARD = re.compile(r"(?<![\w$])(?:\d[ -]?){12,18}\d(?!\d)")
-_PHONE = re.compile(r"(?<![\w$])\+?\(?\d[\d ()./-]{7,}\d(?!\d)")
+# Ayraçlar: boşluk, bölünemez boşluk, satır sonu, tire türleri, alt çizgi, nokta. 13-19 haneli bir dizi fiyat
+# olamayacağı için başında "$" ya da harf olsa da kart sayılır.
+_SEP = r"[\s ‐-―_\-]"  # nokta ayraç sayılmaz: "231.20 289 169 549" kart değildir
+_CARD = re.compile(rf"(?<!\d)(?:\d{_SEP}?){{12,18}}\d(?!\d)")
+_GROUPED = re.compile(rf"^\d{{4}}(?:{_SEP}\d{{4}}){{2}}{_SEP}\d{{1,7}}$")
+_DATE = re.compile(r"(?:19|20)\d{2}[-./]\d{1,2}[-./]\d{1,2}|\d{1,2}[-./]\d{1,2}[-./](?:19|20)\d{2}")
+_IBAN = re.compile(rf"\b[A-Za-z]{{2}}\d{{2}}(?:{_SEP}?[A-Za-z0-9]){{11,30}}\b")
+# Güvenlik kodu üç-dört hanedir; son kullanma tarihi eğik çizgiyle yazılır ("skt 12 kişi geliyor" değil).
+_CARD_EXTRA = re.compile(r"\b(?:cvv|cvc|cv2)\b\W{0,3}\d{3,4}\b|"
+                         r"\b(?:skt|son kullanma(?: tarihi)?|expiry|exp)\b\W{0,3}\d{1,2}\s?/\s?\d{2,4}\b", re.I)
+# Ondalık sayılara ("10.00 17.00") takılmaması için: sayının içinde nokta olamaz, ucunda ondalık kısım olamaz.
+_PHONE = re.compile(r"(?<![\w$])(?<!\d\.)\+?\(?\d[\d ()/-]{7,}\d(?!\d)(?!\.\d)")
+
+
+def _luhn(digits: str) -> bool:
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return total % 10 == 0
+
+
+def _card_or_keep(m: re.Match[str]) -> str:
+    """Kart gibi görünen diziyi siler; tarih aralığı ya da sayı listesi gibi meşru dizileri bırakır."""
+    raw = m.group()
+    digits = "".join(c for c in raw if c.isdigit())
+    if _DATE.search(raw):
+        return raw
+    plain = raw.isdigit() and len(digits) >= 15  # ayraçsız 15+ hane: başka bir şey olamaz
+    return CARD_MARK if plain or _GROUPED.match(raw.strip()) or _luhn(digits) else raw
 CARD_MARK, CONTACT_MARK = "[gizlendi:kart]", "[gizlendi:iletisim]"
 
 
@@ -101,10 +131,16 @@ def redact(text: str) -> str:
     anlayıcının konuyu (ödeme ya da iletişim bilgisi) tanımasını sağlar.
     """
     text = _EMAIL.sub(CONTACT_MARK, text)
-    text = _CARD.sub(CARD_MARK, text)
+    text = _IBAN.sub(lambda m: CARD_MARK if sum(c.isdigit() for c in m.group()) >= 10 else m.group(), text)
+    text = _CARD.sub(_card_or_keep, text)
+    text = _CARD_EXTRA.sub(CARD_MARK, text)
 
     def phone(m: re.Match[str]) -> str:
-        return CONTACT_MARK if sum(c.isdigit() for c in m.group()) >= 9 else m.group()
+        raw = m.group()
+        digits = sum(c.isdigit() for c in raw)
+        if _DATE.search(raw) or re.search(r"(?:19|20)\d{2}\b", raw) and not raw.lstrip().startswith(("+", "0", "(")):
+            return raw  # tarih ya da yıl içeren dizi ("15-16 2027") telefon değildir
+        return CONTACT_MARK if digits >= (9 if raw.lstrip().startswith("+") else 10) else raw
 
     return _PHONE.sub(phone, text)
 

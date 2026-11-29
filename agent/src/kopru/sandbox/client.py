@@ -325,38 +325,43 @@ class SandboxClient:
 
     # ------------------------------------------------------------------ CRM
 
-    async def _state_leads(self) -> dict[str, dict[str, Any]]:
+    async def _state_leads(self) -> dict[str, dict[str, Any]] | None:
         """Run durumundaki lead özetleri (aşama ve izinler). Lead kaydı bu alanları taşımadığında kullanılır.
 
         Gerçek sandbox 28 Kasım 2026 akşamından itibaren lead kaydında izinleri ve aşamayı döndürmüyor;
-        ikisi de yalnızca ``/runs/{run_id}/state`` yanıtında. Durum okunamazsa boş döner: izin bilgisi
-        olmayan lead'e temas edilmez (temkinli taraf)."""
+        ikisi de yalnızca ``/runs/{run_id}/state`` yanıtında. Durum okunamazsa ``None`` döner."""
         try:
             if not self._run_id:
                 await self.run_current()
             state = await self.run_state(self._run_id or "")
         except (SandboxError, SandboxUnavailable):
-            return {}
-        return {str(x.get("lead_id") or x.get("id")): x for x in state.get("leads", []) if isinstance(x, dict)}
+            return None
+        if not isinstance(state, dict) or not isinstance(state.get("leads"), list):
+            return None
+        return {str(x.get("lead_id") or x.get("id")): x for x in state["leads"] if isinstance(x, dict)}
 
     @staticmethod
     def _with_state(raw: dict[str, Any], extra: dict[str, Any] | None) -> dict[str, Any]:
-        if not extra:
-            return raw
+        """Eksik izin ve aşamayı run durumundan tamamlar. İzin bulunamadıysa bunu AÇIKÇA işaretler:
+        ``permissions_unknown`` görülen lead'in eski (bayat) izinleri de kullanılmaz ve lead'e temas edilmez.
+        Bayat izinle temas denemesi, opt-out etmiş müşteride sunucu engeline ve puan kaybına yol açar."""
+        if not extra or not isinstance(extra.get("permissions"), dict):
+            return {**raw, "permissions": {}, "permissions_unknown": True}
         return {**raw, **{k: extra[k] for k in ("deal_stage", "permissions") if raw.get(k) is None and k in extra}}
 
     async def leads(self, **filters: Any) -> list[dict[str, Any]]:
         raws = await self._list_all("leads", **filters)
         if any("permissions" not in x for x in raws):
-            extra = await self._state_leads()
-            raws = [self._with_state(x, extra.get(str(x.get("lead_id") or x.get("id")))) for x in raws]
+            extra = await self._state_leads() or {}
+            raws = [x if "permissions" in x else self._with_state(x, extra.get(str(x.get("lead_id") or x.get("id"))))
+                    for x in raws]
         return [normalize.lead(x) for x in raws]
 
     async def lead(self, lead_id: str) -> Resp:
         resp = await self._request("GET", f"leads/{lead_id}")
         raw = resp.data
         if isinstance(raw, dict) and "permissions" not in raw:
-            raw = self._with_state(raw, (await self._state_leads()).get(lead_id))
+            raw = self._with_state(raw, (await self._state_leads() or {}).get(lead_id))
         return Resp(normalize.lead(raw), resp.status, resp.headers)
 
     async def lead_timeline(self, lead_id: str) -> list[dict[str, Any]]:
@@ -393,15 +398,15 @@ class SandboxClient:
         body: dict[str, Any] = {"lead_id": lead_id, "tier_id": tier_id, "quantity": quantity}
         if campaign_code:
             body["campaign_code"] = campaign_code  # her zaman TEK kod
-        return (await self._request("POST", "quotes", json=body, key=key, klass="write")).data
+        return _need((await self._request("POST", "quotes", json=body, key=key, klass="write")).data, "quote_id")
 
     async def quote(self, quote_id: str) -> dict[str, Any]:
         return await self._get(f"quotes/{quote_id}")
 
     async def create_hold(self, quote_id: str, *, key: str) -> dict[str, Any]:
-        return (
+        return _need((
             await self._request("POST", "ticket-holds", json={"quote_id": quote_id}, key=key, klass="write")
-        ).data
+        ).data, "hold_id")
 
     async def hold(self, hold_id: str) -> dict[str, Any]:
         return await self._get(f"ticket-holds/{hold_id}")
@@ -415,7 +420,7 @@ class SandboxClient:
         body: dict[str, Any] = {"quote_id": quote_id, "hold_id": hold_id}
         if approval_id:
             body["approval_id"] = approval_id
-        return (await self._request("POST", "orders/confirm", json=body, key=key, klass="confirm")).data
+        return _need((await self._request("POST", "orders/confirm", json=body, key=key, klass="confirm")).data, "order_id")
 
     async def orders(self, lead_id: str | None = None) -> list[dict[str, Any]]:
         return await self._list_all("orders", lead_id=lead_id)
@@ -458,7 +463,8 @@ class SandboxClient:
             body["scenario_id"] = scenario_id
         if persona_id:
             body["persona_id"] = persona_id
-        return (await self._request("POST", "simulations/start", json=body, key=key, klass="voice")).data
+        return _need((await self._request("POST", "simulations/start", json=body, key=key, klass="voice")).data,
+                     "simulation_id")
 
     async def simulation_turn(self, simulation_id: str, text: str, *, key: str) -> dict[str, Any]:
         return (
@@ -502,7 +508,7 @@ class SandboxClient:
             body["thread_id"] = thread_id
         if in_reply_to:
             body["in_reply_to"] = in_reply_to
-        return (await self._request("POST", "messages", json=body, key=key, klass="write")).data
+        return _need((await self._request("POST", "messages", json=body, key=key, klass="write")).data, "message_id")
 
     async def messages(
         self, lead_id: str | None = None, channel: str | None = None, thread_id: str | None = None
@@ -531,6 +537,17 @@ def _items(payload: Any) -> list[dict[str, Any]]:
     return list((payload or {}).get("data") or [])
 
 
+def _need(data: Any, field_name: str) -> dict[str, Any]:
+    """Yazma yanıtında beklenen kimlik yoksa (boş ya da bozuk 2xx gövdesi) sonuç belirsiz sayılır.
+
+    Böyle bir yanıt "tamamlandı" diye kaydedilirse giden kutusu kalıcı olarak bozulur ve her yeniden denemede
+    aynı hata çıkar. ``SandboxUnavailable`` fırlatmak işlemi bekleyen durumda bırakır: aynı anahtarla yeniden
+    denenir ve sunucu gerçek yanıtı döndürür."""
+    if not isinstance(data, dict) or not data.get(field_name):
+        raise SandboxUnavailable(f"Yanıtta {field_name} yok; sonuç belirsiz.")
+    return data
+
+
 def _lower(headers: httpx.Headers) -> dict[str, str]:
     return {k.lower(): v for k, v in headers.items()}
 
@@ -557,7 +574,11 @@ def _retry_after(response: httpx.Response) -> float | None:
 def _to_error(response: httpx.Response) -> SandboxError:
     body = _json(response)
     err = body.get("error", {}) if isinstance(body, dict) else {}
-    code = err.get("code") or f"HTTP_{response.status_code}"
+    if not isinstance(err, dict):  # {"error": "rate limited"} gibi zarfsız yanıt
+        err = {"message": str(err)}
+    if not err and isinstance(body, dict) and body.get("message"):
+        err = {"message": str(body["message"])}
+    code = err.get("code") or ("RATE_LIMITED" if response.status_code == 429 else f"HTTP_{response.status_code}")
     retryable = bool(err.get("retryable")) or code in RETRYABLE_CODES or response.status_code >= 500
     return SandboxError(
         status=response.status_code,

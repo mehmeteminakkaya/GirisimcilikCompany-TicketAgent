@@ -18,7 +18,7 @@ doğru bilet, doğru fiyat, tek sipariş, izne uyum, kanallar arası süreklilik
 | AI Implementation | 20 | Kararlar veriye dayanıyor mu, belirsizlikte ne yapıyor, prompt ve araç tasarımı. |
 | Technical Depth | 15 | Idempotency, hata toparlama, kanallar arası durum, kendi değerlendirme seti. |
 | Feasibility / Impact | 10 + 10 | Yeniden kurulabilirlik, dürüst sınırlamalar, gerçek bir ekibe değeri. |
-| Innovation | 8 | Probleme özel fikir (bizde: her cümlenin gönderilmeden kanıta bağlanması). |
+| Innovation | 8 | Probleme özel fikir (bizde: her tutar ve kod sunucu kaydına bağlı; giden her metin gönderilmeden denetlenir). |
 | Scalability | 7 | Çok lead, olay tekilleştirme, 429/Retry-After, 1.000 personaya genelleme. |
 | Presentation | 5 | 3–4 dakikalık canlı demo, gerçek API çağrılarıyla. |
 
@@ -48,7 +48,7 @@ Bunlar kullanıcının açık talimatlarıdır; hiçbir gerekçeyle esnetilmez.
   cümlelerini şablonlar yazar; hangi adımın atılacağına kod karar verir.
 - **Fiyat hiçbir zaman hesaplanmaz, sunucudan alınır.** Tutar yalnızca teklif (quote) yanıtından ya da
   yayımlanmış liste fiyatından gelir ve her kanalda `$231.20` biçiminde yazılır.
-- **Giden her metin doğrulayıcıdan geçer (V1–V17).** Kaynaksız tutar, bilinmeyen kod, vaat dili, olmayan
+- **Giden her metin doğrulayıcıdan geçer (15 kural; plandaki V7 ve V9 yazılmadı).** Kaynaksız tutar, bilinmeyen kod, vaat dili, olmayan
   sipariş, seyahat dahil iddiası, onaysız görüşme, kanıtsız aciliyet, ödeme bilgisi isteme, dış adres,
   insan olduğu iddiası engellenir. Engellenen metin yerine olgu içermeyen güvenli yanıt gider ve ekibe
   takip görevi açılır.
@@ -68,7 +68,7 @@ Bunlar kullanıcının açık talimatlarıdır; hiçbir gerekçeyle esnetilmez.
 Çalışma dizini `agent/`. Her değişiklikten sonra, bitti demeden önce:
 
 ```
-python -m pytest -q                  # tüm testler (iki yanıt biçiminde)
+python -m pytest -q                  # tüm testler (üç yanıt biçimi: site, docs, lean)
 python evals/scorecard.py 1000 7     # 1.000 yapay müşteri; farklı tohumlarla yinele
 python evals/reliability.py 200 8 1  # aynı görev 8 farklı koşulda: hepsi geçmeli
 ```

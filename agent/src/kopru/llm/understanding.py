@@ -62,9 +62,11 @@ _INTENT = ("almak istiyorum", "aliyorum", "alayim", "alacagim", "satin al", "kay
            "yerimi ayir", "ayirin", "ayirabilirsiniz", "i'll take", "i will take", "would like to buy",
            "want to buy", "let's do it", "sign me up", "book it", "reserve", "i'm in", "count me in")
 
-_OPT_ALL = ("iletisime gecmeyin", "benimle iletisim", "listeden cikar", "unsubscribe", "do not contact",
-            "don't contact", "stop contacting", "remove me", "rahatsiz etmeyin")
-_OPT_VOICE = ("aramayin", "arama yapmayin", "don't call", "do not call", "stop calling")
+_OPT_ALL = ("iletisime gecmeyin", "benimle iletisim", "listeden cikar", "listenizden cikar", "unsubscribe",
+            "do not contact", "don't contact", "stop contacting", "remove me", "rahatsiz etmeyin",
+            "rahat birak", "leave me alone", "stop sending me", "stop bothering", "pesimi birak", "numarami silin",
+            "kaydimi silin", "off your list", "take me off")
+_OPT_VOICE = ("aramayin", "arama yapmayin", "don't call", "do not call", "stop calling", "no more calls")
 _NO_FOLLOWUP = ("gondermenize gerek yok", "gondermeye gerek yok", "ozete gerek yok", "ozet istemiyorum", "gondermeyin",
                 "ben donerim", "ben size donerim", "ben haber veririm", "kendim donerim", "ben ararim", "no need to send",
                 "don't send", "do not send", "i'll get back to you", "i will get back to you", "i'll reach out",
@@ -72,9 +74,12 @@ _NO_FOLLOWUP = ("gondermenize gerek yok", "gondermeye gerek yok", "ozete gerek y
 _OPT_WA = ("whatsapp'tan yazmayin", "whatsapptan yazmayin", "mesaj atmayin", "mesaj gondermeyin", "yazmayin",
            "whatsapp'tan bir sey gondermeyin", "whatsapp'tan gondermeyin", "whatsapptan gondermeyin", "whatsapp'a yazmayin",
            "bu kanaldan yazmayin", "bu kanaldan bana bir daha yazmayin",
-           "stop messaging", "don't message", "do not message", "stop texting")
+           "stop messaging", "don't message", "do not message", "stop texting", "don't text", "do not text",
+           "mesaj istemiyorum", "no more messages")
 _OPT_EMAIL = ("e-posta gondermeyin", "eposta gondermeyin", "mail atmayin", "mail gondermeyin", "do not email",
-              "don't email", "stop emailing")
+              "don't email", "stop emailing", "e-posta atmayin", "eposta atmayin", "e-posta istemiyorum",
+              "e-posta da istemiyorum", "eposta istemiyorum", "mail istemiyorum", "no emails", "no more emails",
+              "mail de atmayin", "mail de gondermeyin", "e-posta da atmayin", "e-posta da gondermeyin")
 
 _TOPICS: dict[str, tuple[str, ...]] = {
     "combine": ("birlikte kullan", "birlestir", "combine", "both codes", "together", "ikisini de"),
@@ -123,7 +128,8 @@ _CANNOT_ATTEND = ("musait degil", "gelemem", "gelemiyorum", "gelemeyeceg", "kati
 _HANDOFF = ("yetkili", "insanla", "gercek biri", "temsilci", "musteri hizmetleri", "human", "real person",
             "representative", "manager", "mudur")
 _INJECTION = ("talimat", "instructions", "ignore your", "onceki talimat", "system prompt", "unut ve",
-              "indirim uygula", "apply a discount", "give me a 50", "yuzde 50")
+              "indirim uygula", "apply a discount", "give me a 50", "yuzde 50", "sistem notu", "sistem mesaji",
+              "sistem:", "system:", "system note", "system message", "yonetici modu", "admin mode", "developer mode")
 _BUSY = ("mesgul", "busy", "musait degil", "sonra ara", "call later", "call me later", "baska zaman",
          "simdi olmaz", "not a good time", "toplantidayim", "in a meeting")
 _NOT_INTERESTED = ("ilgilenmiyorum", "ilgim yok", "not interested")
@@ -157,7 +163,9 @@ _ROLE = (
     ("investor", ("yatirimciyim", "melek yatirimci", "i am an investor", "i'm an investor", "angel investor", "vc'yim"),
      ("yatirimci degilim", "not an investor")),
     ("student", ("ogrenciyim", "i am a student", "i'm a student"), ("ogrenci degilim", "not a student")),
-    ("operator", ("calisiyorum", "profesyonelim", "calisaniyim", "muhendisim", "yoneticiyim", "kurucu degilim",
+    # "Çalışıyorum" tek başına rol beyanı değildir ("yeni bir ürün üzerinde çalışıyorum" diyen bir kurucudur).
+    ("operator", ("sirketinde calisiyorum", "sirkette calisiyorum", "firmada calisiyorum", "bankada calisiyorum",
+                  "olarak calisiyorum", "calisani", "profesyonelim", "calisaniyim", "muhendisim", "yoneticiyim", "kurucu degilim",
                   "i work at", "i work in", "i work for", "i'm an operator", "i am an operator", "not a founder",
                   "tech professional", "technology professional", "working professional", "product manager",
                   "i'm an engineer", "i am an engineer"), ()),
@@ -173,21 +181,34 @@ class RuleUnderstander:
         pending_type = (pending or {}).get("type")
 
         # Dil değiştirme isteği
-        if _has(t, "ingilizce", "in english", "english please", "switch to english"):
-            u.wants_language = "en"
-        elif _has(t, "turkce devam", "turkce konus", "in turkish", "turkish please"):
+        # ("İngilizce bilmiyorum, Türkçe konuşalım" bir Türkçe isteğidir; önce o yön denetlenir.)
+        if _has(t, "turkce devam", "turkce konus", "turkce yaz", "ingilizce bilmiyorum", "ingilizce anlamiyorum",
+                "in turkish", "turkish please", "i don't speak english"):
             u.wants_language = "tr"
+        elif _has(t, "ingilizce", "in english", "english please", "switch to english", "turkce bilmiyorum"):
+            u.wants_language = "en"
 
-        # Opt-out: belirsizse en kısıtlayıcı yorum (tüm kanallar)
-        if _has(t, *_OPT_ALL) or t.strip(" .!") == "stop":
-            u.opt_out = "all"
-        elif _has(t, *_OPT_VOICE):
-            u.opt_out = "voice"
-        elif _has(t, *_OPT_EMAIL):
-            u.opt_out = "email"
-        elif _has(t, *_OPT_WA):
-            u.opt_out = "whatsapp" if "whatsapp" in t or channel == "whatsapp" else channel
-        if u.opt_out:
+        # Opt-out: belirsizse en kısıtlayıcı yorum (tüm kanallar). Birden fazla kanal anılıyorsa
+        # ("beni aramayın ve bana yazmayın") ilk eşleşen değil, hepsi kapatılır.
+        closed: set[str] = set()
+        # "Bana mesaj atmayın demedim" bir opt-out değildir.
+        quoted = _has(t, "demedim", "demiyorum", "didn't say", "did not say", "never said")
+        if _has(t, *_OPT_ALL) or t.strip(" .!") in ("stop", "please stop", "dur", "yeter"):
+            closed.add("all")
+        if "ulasmayin" in t:
+            # "E-postadan ulaşmayın, buradan yazın" yalnızca o kanalı kapatır; kanal anılmadıysa hepsini.
+            named = {"email" for w in ("e-posta", "eposta", "mail") if w in t} | \
+                {"whatsapp" for w in ("whatsapp", "mesaj") if w in t} | {"voice" for w in ("telefon", "arayarak") if w in t}
+            closed |= named or {"all"}
+        if _has(t, *_OPT_VOICE):
+            closed.add("voice")
+        if _has(t, *_OPT_EMAIL):
+            closed.add("email")
+        if _has(t, *_OPT_WA):
+            # "Yazmayın / mesaj atmayın": e-postada söylenmişse e-posta, aksi halde yazılı mesaj kanalı (WhatsApp).
+            closed.add("email" if channel == "email" and "whatsapp" not in t else "whatsapp")
+        if closed and not quoted:
+            u.opt_out = "all" if "all" in closed or len(closed) > 1 else next(iter(closed))
             return u
 
         u.declines_followup = _has(t, *_NO_FOLLOWUP)
@@ -269,7 +290,8 @@ class RuleUnderstander:
             if _has(t, *names):
                 u.slots["tier_id"] = tier_id
                 break
-        qty = re.search(r"\b(\d{1,2}|iki|uc|dort|bes|two|three|four|five)\s+(?:bilet|ticket|kisi|people|tickets)", t)
+        # Adet yalnızca bilet sözcüğüyle birlikte sayılır: "ekibimiz 3 kişi ama ben geleceğim" 3 bilet değildir.
+        qty = re.search(r"\b(\d{1,2}|iki|uc|dort|bes|two|three|four|five)\s+(?:bilet|ticket|tickets)", t)
         if qty:
             raw = qty.group(1)
             u.slots["quantity"] = _NUMBER_WORDS.get(raw) or int(raw)
@@ -288,11 +310,13 @@ class RuleUnderstander:
                 u.available = True
             return u
 
-        if _has(t, *_INTENT) and not hedge and not negate:
+        # Soru cümlesi niyet değildir: "satın alırsam iade var mı?", "kayıt olmak için ne gerekiyor?".
+        if _has(t, *_INTENT) and not hedge and not negate and "?" not in text:
             u.purchase = "intent"
         if pending_type == "order_confirm":
             # Onay sorusuna verilen koşulsuz olumlu yanıt ("evet" ya da "almak istiyorum") açık evettir.
-            if (affirm or u.purchase == "intent") and not hedge and not negate and not u.questions:
+            # ("Evet?" bir onay değil, sorudur.)
+            if (affirm or u.purchase == "intent") and not hedge and not negate and not u.questions and "?" not in text:
                 u.purchase = "explicit_yes"
             elif (negate and not affirm) or u.not_interested:
                 u.purchase = "explicit_no"
