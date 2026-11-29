@@ -92,7 +92,7 @@ Başarısızlıkların sınıfları ve düzeltmeleri:
 "Sonra" koşusu bir kez tekrarlandı: run sıfırlandıktan sonra, farklı lead adları ve persona davranışlarıyla
 yine 10/10 (28 Kasım 2026, 20:19 UTC). Bu tekrar, organizatörün lead kaydını değiştirdiği (izinlerin run
 durumuna taşındığı) sürüme karşı ve karşılama cümlesi açıkken yapıldı. Aynı akşam 22:01 UTC'de, zor müşteri
-düzeltmelerinden sonra üçüncü kez 10/10 alındı ([skor-kayitlari.md](skor-kayitlari.md)). Üç koşu küçük bir örnektir.
+düzeltmelerinden sonra üçüncü kez 10/10 alındı ([skor-kayitlari.md](skor-kayitlari.md)). 29 Kasım 05:31 UTC'de, denetim ve kör test düzeltmelerinden sonra dördüncü kez 10/10 alındı. Dört koşu küçük bir örnektir.
 
 Aynı koşuda bir hata sınıfı daha bulundu ve düzeltildi:
 
@@ -342,7 +342,7 @@ Bilerek yapılmayanlar: hedefli modda `booked` müşteriye satış (açık senar
 takip zamanlayıcısı (değerlendirme biçimi teyit edilmeden fazla temas riski taşır); açılışta "aramayın,
 WhatsApp'tan yazın" isteğinin aynı turda kanal devrine çevrilmesi (orta risk).
 
-**Bu düzeltmeler gerçek sandbox'ta ve modelin oynadığı zor müşteriyle henüz yeniden ölçülmedi.**
+Bu düzeltmelerle gerçek sandbox'ta 29 Kasım 05:31 UTC'de 10/10 alındı (243 istek, 20 model çağrısı). **Modelin oynadığı zor müşteriyle henüz yeniden ölçülmedi.**
 
 ### Kanıt raporu
 
@@ -380,7 +380,7 @@ daha kalıp bir yanıttır.
 
 ## Ölçülmeyenler
 
-- Gerçek sandbox'ta üç koşudan fazlası ve otomatik mod ("tüm müşterileri dolaş").
+- Gerçek sandbox'ta dört koşudan fazlası ve otomatik mod ("tüm müşterileri dolaş").
 - 29 Kasım düzeltmelerinin gerçek sandbox'taki ve zor müşteri testindeki sonucu.
 - Gerçek sandbox'ta eşzamanlı lead işleme ve hız sınırının penceresi.
 - Gizli senaryolardaki sonuç (yalnızca jüri çalıştırır).

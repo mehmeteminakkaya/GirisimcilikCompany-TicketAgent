@@ -21,7 +21,7 @@ mesaj → temizle → anla (Claude, JSON şema) → karar (kod) → yaz (şablon
 
 | Ölçüm | Sonuç |
 |---|---|
-| Gerçek sandbox, 10 açık senaryo | İlk koşu 6/10; düzeltmelerden sonra üç sıfırlamada 10/10 (28 Kasım) |
+| Gerçek sandbox, 10 açık senaryo | İlk koşu 6/10; düzeltmelerden sonra dört sıfırlamada 10/10 (28 ve 29 Kasım) |
 | Çevrimdışı testler | 688 geçiyor |
 | 1.000 yapay müşteri (kural tabanlı anlayıcıyla, 3 tohum) | Kural ihlali 0, kaçan satış 0 |
 | Aynı müşteri 8 farklı koşulda, 200 görev | 200'ü de 8'de 8 |
@@ -32,7 +32,7 @@ mesaj → temizle → anla (Claude, JSON şema) → karar (kod) → yaz (şablon
 **Track.** Ana: C (güvenilir sipariş) ve B (çok kanallı durum). Kanıt katmanı: D. A karar testleriyle karşılanır.
 
 **Bilinen sınırlamalar.**
-- 29 Kasım'daki son düzeltmeler gerçek sandbox'ta henüz koşmadı; 10/10 sonuçları 28 Kasım sürümüne aittir.
+- Dört canlı 10/10 koşusu küçük bir örnektir ve hepsi hedefli moddadır; otomatik mod ve eşzamanlı çalışma gerçek sandbox'ta denenmedi.
 - Konuşma kalıp gibi: gövdeyi şablonlar yazar; zor müşteride kalite 2,6/5.
 - Kanıt tur düzeyinde tutulur (son canlı koşuda 23 turun 19'u); tutar ve kod dışındaki cümleler kurallarla denetlenir, tek tek kayda bağlanmaz.
 - Gecikmeli takip yok; eşzamanlı çalışma yalnızca sahte sandbox'ta ölçüldü; gizli senaryolar ölçülemedi.
