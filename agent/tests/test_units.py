@@ -390,3 +390,32 @@ async def test_every_template_passes_the_verifier(client: SandboxClient, facts: 
     text = T.render([(M.ORDER_RESULT, {})], f)
     assert verify(text, facts=f, moves=[M.ORDER_RESULT]) == [], text
     ctx.order, ctx.hold = None, None
+
+
+def test_openai_compatible_understander_cleans_output_and_falls_back():
+    from kopru.llm.openai_compat import OpenAICompatUnderstander, clean
+
+    d = clean({"language": "xx", "purchase": "intent", "questions": ["price", "bogus"], "busy": "yes", "quantity": "2"})
+    assert d["language"] == "tr" and d["purchase"] == "intent" and d["questions"] == ["price"]
+    assert d["busy"] is False and d["quantity"] == 2 and d["opt_out"] == "none"
+
+    class Resp:
+        def __init__(self, content):
+            self.content = content
+        def raise_for_status(self):
+            pass
+        def json(self):
+            return {"choices": [{"finish_reason": "stop", "message": {"content": self.content}}], "usage": {}}
+
+    class Client:
+        def __init__(self, content):
+            self.content = content
+        def post(self, url, headers, json):
+            assert url.endswith("/chat/completions") and json["response_format"] == {"type": "json_object"}
+            return Resp(self.content)
+
+    ok = OpenAICompatUnderstander("k", "https://example.test", "m", client=Client('{"questions": ["price"], "language": "tr"}'))
+    assert "price" in ok.understand("Fiyat ne kadar?", channel="whatsapp", pending=None, default_lang="tr").questions
+    bad = OpenAICompatUnderstander("k", "https://example.test", "m", client=Client("bozuk"))
+    u = bad.understand("Lütfen beni aramayın.", channel="voice", pending=None, default_lang="tr")
+    assert bad.failures == 1 and u.opt_out  # kurallara düşer, opt-out kaçmaz

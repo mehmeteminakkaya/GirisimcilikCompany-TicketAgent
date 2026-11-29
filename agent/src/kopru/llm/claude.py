@@ -201,6 +201,13 @@ def merge(base: Understanding, d: dict[str, Any], pending_type: str | None, text
         u.questions.append("recommend")
         if text.count("?") <= 1:
             u.other_question = False
+    # "Networking sektörüme uygun mu" kurallarla saptanır; şemada yok, model "başka soru" sayabilir.
+    if "networking" in base.questions and "networking" not in u.questions:
+        u.questions.append("networking")
+        if "audience" in u.questions:
+            u.questions.remove("audience")
+        if text.count("?") <= 1:
+            u.other_question = False
     if "investor_guarantee" in u.objections and "guarantee" not in u.questions:
         u.questions.append("guarantee")
     if "online_value" in u.objections:
@@ -243,7 +250,12 @@ def merge(base: Understanding, d: dict[str, Any], pending_type: str | None, text
 
 
 def make_understander(settings: Any) -> Any:
-    """Ayarlara göre anlayıcı: ``claude`` seçili ve anahtar varsa Claude, aksi halde kurallar."""
+    """Ayarlara göre anlayıcı: ``claude`` ya da ``openai`` (DeepSeek vb.) seçili ve anahtar varsa model, aksi halde kurallar."""
+    if getattr(settings, "llm_backend", "rules") == "openai" and getattr(settings, "llm_compat_key", ""):
+        from .openai_compat import OpenAICompatUnderstander
+
+        model = settings.llm_model if not settings.llm_model.startswith("claude") else "deepseek-chat"
+        return OpenAICompatUnderstander(settings.llm_compat_key, settings.llm_base_url, model)
     if getattr(settings, "llm_backend", "rules") == "claude" and getattr(settings, "llm_api_key", ""):
         try:
             return ClaudeUnderstander(settings.llm_api_key, settings.llm_model, settings.llm_effort)

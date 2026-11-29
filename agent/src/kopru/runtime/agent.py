@@ -33,9 +33,9 @@ from ..llm.understanding import RuleUnderstander
 from ..sandbox import normalize
 from ..sandbox.client import SandboxClient
 from ..sandbox.errors import SandboxError, SandboxUnavailable
-from ..textutil import detect_language, redact
+from ..textutil import detect_language, fold, redact
 from .effects import Effects
-from .engine import Engine, Reply
+from .engine import _BRIEF_WORDS, Engine, Reply, _has_any
 from .store import Store
 
 # Kendi çağrılarımızın yan ürünü olan olaylar: lead'i uyandırmaya gerek yok.
@@ -415,7 +415,14 @@ class Agent:
             ctx.language = detect_language(first, ctx.language)  # müşterinin açtığı dille karşıla
         self.save_ctx(ctx)
         # "Efendim, buyrun?" bir soru değildir; yalnızca bilinen bir konu (fiyat, indirim vb.) soruluyorsa yanıtlanır.
-        asks = bool(RuleUnderstander().understand(first, channel="voice", pending=None, default_lang=ctx.language).questions)
+        # Canlı koşu (29 Kasım): müşteri açılışta "kısa tutabilir miyiz", "WhatsApp'tan yazar mısınız", "ekibimle
+        # konuşmam gerek" gibi bir istek ya da bilgi verdiğinde "kötü bir zaman mı?" diye sormak onu yok saymaktı;
+        # müşteri aynı isteği yinelemek zorunda kalıyordu. Somut bir içerik varsa ilk turda o yanıtlanır.
+        fu = RuleUnderstander().understand(first, channel="voice", pending=None, default_lang=ctx.language)
+        folded = fold(first)
+        asks = bool(fu.questions or fu.objections or fu.wants_channel or fu.slots or fu.busy
+                    or fu.purchase not in ("none", None) or _has_any(folded, _BRIEF_WORDS)
+                    or ("?" in first and len(first.strip()) > 25))
         opening = self.engine.opening(ctx, "voice", ask_time=not asks)
         if asks and opening.text:
             # Müşteri telefonu bir soruyla açtı: selamın ardından aynı turda sorusu yanıtlanır.

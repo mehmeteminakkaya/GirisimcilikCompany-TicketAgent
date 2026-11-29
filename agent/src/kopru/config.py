@@ -57,6 +57,9 @@ class Settings:
     llm_model: str = "claude-fable-5-2"  # ölçümlerin yapıldığı model (docs/KANIT.md)
     llm_effort: str = "medium"
     llm_api_key: str = ""
+    # "openai" arka ucu için (DeepSeek, GPT-4.1 vb. OpenAI uyumlu API'ler): adres ve anahtar.
+    llm_base_url: str = "https://api.deepseek.com"
+    llm_compat_key: str = ""
     # Yanıtı modele toparlatan isteğe bağlı katman (llm/writer.py). Varsayılan kapalı: şablon olduğu gibi gider.
     llm_writer: bool = False
     # Ses oturumu bütçeleri (plan/EK-A, F4).
@@ -96,5 +99,7 @@ class Settings:
             llm_model=merged.get("KOPRU_LLM_MODEL", "claude-fable-5-2"),
             llm_effort=merged.get("KOPRU_LLM_EFFORT", "medium"),
             llm_api_key=merged.get("ANTHROPIC_API_KEY", ""),
+            llm_base_url=merged.get("KOPRU_LLM_BASE_URL", "https://api.deepseek.com"),
+            llm_compat_key=merged.get("KOPRU_LLM_API_KEY", ""),
             llm_writer=_truthy(merged.get("KOPRU_LLM_WRITER")),
         )

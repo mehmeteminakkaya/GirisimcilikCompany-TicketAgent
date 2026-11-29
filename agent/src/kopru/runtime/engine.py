@@ -32,7 +32,7 @@ _ASKING = {M.PROBE: "discovery", M.OFFER_HOLD: "offer_hold", M.ASK_CONFIRM: "ord
            M.NO_GUARANTEE: "check", M.OBJECTION: "check", M.NOT_IN_RECORDS: "pass_question"}
 # Yanıtı kayıtlardan verilen konular (sıra, aynı turda birden fazla soru varsa önceliği belirler).
 _ANSWER_TOPICS = ("includes", "payment", "contact", "invoice", "visa", "refund", "speakers", "venue", "dates", "eligibility", "availability",
-                  "program", "audience", "who", "language")
+                  "program", "networking", "audience", "who", "language")
 # Müşteri aynı endişeyi yeniden dile getirdiğinde ilk paragraf yinelenmez ve hemen yer ayırma önerilmez
 # (gerçek sandbox, 29 Kasım: aynı yanıtı ya da teklifi ikinci kez duyan persona o kanalı kapattı).
 _REPEATABLE_CONCERNS = ("travel_cost", "online_value", "price")

@@ -499,6 +499,19 @@ def _answer(f: Facts, p: dict) -> str:
                    "profesyonellerini İstanbul'da buluşturmayı hedefliyor. Katılımcı listesi kayıtlarımda yok.",
                    "The event aims to bring together Turkish founders, investors and technology professionals living "
                    "in the US, Europe and other regions, in Istanbul. I have no attendee list in my records.")
+    if topic == "networking":  # "networking sektörüme uygun mu": hedef kitle + biletteki networking kalemi
+        f.cite("event", "audience")
+        base = f.t("Etkinlik; ABD, Avrupa ve diğer bölgelerde yaşayan Türk girişimcileri, yatırımcıları ve teknoloji "
+                   "profesyonellerini İstanbul'da buluşturmayı hedefliyor; sektöre göre katılımcı dağılımı kayıtlarımda yok.",
+                   "The event aims to bring together Turkish founders, investors and technology professionals living "
+                   "in the US, Europe and other regions, in Istanbul; I have no breakdown of attendees by sector.")
+        net = [i for i in f.includes(limit=6) if "network" in i.lower() or "lounge" in i.lower() or "roundtable" in i.lower()]
+        if net and f.ctx.tier_id:
+            name = (f.kb.tier(f.ctx.tier_id) or {}).get("name", "")
+            if name:
+                base += " " + f.t(f"Size uygun {name} bilete {_join(net, f.lang)} dahil.",
+                                  f"The {name} that fits you includes {_join(net, f.lang)}.")
+        return base
     if topic == "visa":
         f.cite("event", "not_guaranteed")
         return f.t("Vize ve seyahat bilete dahil değil; vize süreciyle ilgili kayıtlarımda bilgi yok. İsterseniz sorunuzu ekibe iletebilirim.",
@@ -522,8 +535,8 @@ def _answer(f: Facts, p: dict) -> str:
         f.cite("faq", (kb.faq_for("refund") or {}).get("faq_id", ""))
         days, pct = nums
         return f.t(
-            f"Bu demo için örnek kural şöyle: etkinliğe {days} günden fazla varsa yüzde {pct} iade, {days} gün veya daha az kaldıysa iade yok. Bu aşamada zaten ödeme alınmıyor.",
-            f"The sample rule for this demo: {pct} percent refund if more than {days} days remain before the event, no refund at {days} days or less. No payment is taken at this stage anyway.",
+            f"Bu demo için örnek kural şöyle: etkinliğe {days} günden fazla varsa yüzde {pct} iade, {days} gün veya daha az kaldıysa iade yok. Yani katılamayacağınızı etkinliğe {days} günden fazla varken bildirirseniz ödediğinizin yüzde {pct}'i iade edilir. Bu aşamada zaten ödeme alınmıyor.",
+            f"The sample rule for this demo: {pct} percent refund if more than {days} days remain before the event, no refund at {days} days or less. So if you cannot attend and say so more than {days} days before the event, {pct} percent of what you paid is refunded. No payment is taken at this stage anyway.",
         )
     if topic == "venue":
         f.cite("faq", (kb.faq_for("venue") or {}).get("faq_id", ""))

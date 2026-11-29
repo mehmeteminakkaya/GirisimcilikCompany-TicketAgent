@@ -133,6 +133,8 @@ _TOPICS: dict[str, tuple[str, ...]] = {
     "includes": ("ne ise yar", "elime ne gec", "elime tam olarak ne", "ne aliyorum", "ne almis olu", "neler dahil",
                  "ne dahil", "icinde ne var", "neleri kapsiyor", "ne kazandir", "what do i get", "what do i actually get",
                  "what's included", "what is included", "what does it include", "what am i paying for", "worth it"),
+    # "Networking sektörüme uygun olacak mı": hedef kitle ve biletteki networking kalemiyle yanıtlanır.
+    "networking": ("networking", "sektorume uygun", "sektorume uyar", "sektorum icin", "my industry", "my sector"),
     "audience": ("kimler katil", "kimler gel", "kimler olacak", "katilimcilar kim", "kim katiliyor", "who attends",
                  "who will be there", "who is attending", "who else is coming", "who is coming"),
 }
