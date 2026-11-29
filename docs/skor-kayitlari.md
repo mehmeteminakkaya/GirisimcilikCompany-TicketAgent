@@ -17,7 +17,7 @@ sonuç ancak yeni bir koşuyla yeniden üretilir. On açık senaryo dört müşt
 | 29 Kasım 2026, 05:31 | 10/10 | %100 | %100 | 0 | 0 | mixed | Üç denetçi turu ve kör test düzeltmelerinden sonra (commit `f315f9c`); 243 istek, 20 model çağrısı, 429 yok |
 | 29 Kasım 2026, 06:20 sonrası | 10/10 | bildirilmedi | bildirilmedi | bildirilmedi | bildirilmedi | — | Teslim düzeni commit'i (`8819f48`) ile; ekip arkadaşının iki PR'ı dahil. Sonucu takım üyesi "100/100" olarak bildirdi, rapor metni kayda geçirilmedi. Ajan tarafında 243 istek, 20 model çağrısı, 429 yok |
 | 29 Kasım 2026, 11:42 UTC | 10/10 | %100 | %100 | 0 | 0 | mixed | Anlama katmanı DeepSeek (OpenAI uyumlu API); düğme yerine aynı değerlendirme `POST /dev/evaluate` ile senaryo başına alındı |
-| 29 Kasım 2026, 12:04 UTC | 10/10 | %100 | %100 | 0 | 0 | mixed | Kapanış koşusu; DeepSeek; `POST /dev/evaluate` ile senaryo başına |
+| 29 Kasım 2026, 12:04 UTC | 10/10 | %100 | %100 | 0 | 0 | mixed | Kapanış koşusu; anlama katmanı DeepSeek; `POST /dev/evaluate` ile senaryo başına |
 Senaryo bazında son beş koşu: `sc_01`, `sc_02`, `sc_03`, `sc_04`, `sc_05`, `sc_06`, `sc_07`, `sc_08`, `sc_13`, `sc_14`
 hepsi "geçti · 100".
 

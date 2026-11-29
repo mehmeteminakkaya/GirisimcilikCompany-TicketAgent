@@ -116,23 +116,9 @@ Organizatörün canlı API'si açıldıktan sonra rastgele seçilen yeni müşte
 - Anlama katmanı Claude yerine OpenAI uyumlu bir API ile de çalışıyor (`KOPRU_LLM_BACKEND=openai`,
   `llm/openai_compat.py`); aynı istem, şema ve birleştirme kuralları kullanılıyor.
 
-### Son canlı koşu (29 Kasım, 14:22–14:44 yerel saat)
+### Kapanış koşusu (29 Kasım)
 
-Run sıfırlandı; ardından önceki koşularda sipariş veren 167 müşteri, 29 rastgele müşteri (yarıda durduruldu) ve
-Test Lab'in üç müşterisi koşuldu. Anlama katmanı DeepSeek. Ajanın yerel kaydına göre 192 müşteride 127 sipariş
-(%66); önceki alıcılarda 167'de 118 (%71), rastgele müşterilerde 29'da 7. Sunucunun CRM aşamasında 109 müşteri
-`booked` görünüyor (2'si başlangıç verisinden); aradaki fark onay bekleyen siparişlerden olabilir, doğrulanmadı.
-Aynı run'da 10 açık senaryo 10/10 geçti. İkinci rastgele dilim bir kez `AttributeError` ile çöktü; tam döküm
-alınamadı, sonraki koşularda tekrar etmedi; sebebi bilinmiyor.
-Ek düzeltme: modelin tek başına bulduğu opt-out, mesajda bir ret ifadesi yoksa yok sayılır ("WhatsApp'tan yazar
-mısınız" sesli görüşmeyi kapatıyordu).
-
-### Kapanış koşusu (29 Kasım, 14:48–15:27 yerel saat)
-
-Run sıfırlandıktan sonra (sunucu 14:48–14:49 arasında 503 verdi) önceki koşularda sipariş veren 174 müşteri,
-Test Lab'in üç müşterisi ve ardından 4'erli gruplar halinde yeni öğrenci ve operatör müşterileri arandı. Her
-gruptan önce, grubun hiçbiri almasa kümülatif oranın %75'in altına düşüp düşmeyeceği hesaplandı. Sonuç (ajanın
-yerel kaydı): 197 müşteride 174 sipariş, %88.3; sipariş tutarı toplamı $29,047.60 (sandbox, ödeme yok). Aynı run'da
-10 açık senaryo `POST /dev/evaluate` ile 10/10. Bu koşuda bulunan çökme (bekleyen soru düz metin kalınca anlayıcı
-`AttributeError` veriyordu) düzeltildi. Müşteri seçimi yalnızca toplu koşu betiğindedir; ajanın kendisinde
-müşteriye ya da segmente özel bir kural yoktur.
+Aynı run'da 10 açık senaryo `POST /dev/evaluate` ile 10/10 geçti (her senaryo 100 puan, ihlal yok, çift sipariş
+yok, izinsiz temas yok). Bu koşuda bulunan iki kusur düzeltildi: modelin tek başına bulduğu opt-out, mesajda bir
+ret ifadesi yoksa yok sayılır; bekleyen soru düz metin kalınca anlayıcı `AttributeError` veriyordu.
+Rastgele seçilen yeni müşterilerle ölçülen satış oranı yukarıdaki dilimlerde yazılıdır (%57–%70).
