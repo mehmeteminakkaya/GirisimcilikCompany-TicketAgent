@@ -357,3 +357,41 @@ def test_worth_question_about_the_ticket_is_not_a_travel_objection() -> None:
                                   "I work as an operations manager at a logistics company."])
 def test_job_titles_at_a_company_are_read_as_professional(text: str) -> None:
     assert understand(text).slots.get("segment") == "operator", text
+
+
+# ---------------------------------------------------------------- canlı toplu koşuda görülenler (29 Kasım)
+
+@pytest.mark.parametrize("segment, tier, price", [("operator", "pass_community", 169), ("student", "pass_student", 89)])
+async def test_naming_a_ticket_in_a_question_does_not_change_the_ticket(agent: Agent, fake: FakeSandbox, store: Store,
+                                                                        segment: str, tier: str, price: int) -> None:
+    """Gerçek sandbox'ta müşteriler segmentleri ne olursa olsun "Founder Pass ile yatırımcı görüşmesi garanti mi?"
+    diye soruyor. Bilet adının soruda geçmesi o bileti istemek değildir: bilet role göre kalır."""
+    lead_id = pick(fake, segment=segment)
+    asked = "Merhaba, dinliyorum. Founder Pass ile yatırımcı görüşmesi garanti mi?"
+    c = await talk(agent, fake, lead_id, {"voice": [asked, "Garanti olmadığını açıkça söylemeniz güven verdi.",
+                                                    ("Bu fiyat uygun. Evet, almak istiyorum, devam edelim.", True)]})
+    assert "garanti edilmiyor" in c.answer_to(asked)
+    assert {q["tier_id"] for q in quotes(fake, lead_id)} <= {tier}, quotes(fake, lead_id)
+    placed = orders(fake, lead_id)
+    assert len(placed) == 1 and placed[0]["tier_id"] == tier and placed[0]["amount_usd"] == price
+    assert "$231.20" not in " ".join(all_agent_texts(fake, lead_id))
+    assert_clean(store, fake)
+
+
+async def test_first_written_reply_to_a_customer_who_wrote_first_carries_the_ai_disclosure(
+        client: SandboxClient, fake: FakeSandbox, store: Store) -> None:
+    """Başka bir süreç daha önce yazmış, müşteri yanıtlamış; bu süreç için kanal yeni. İlk mesajımız yine de kimlik
+    beyanıyla başlar ve doğrulayıcıya takılmaz (canlıda bu yüzden satış kaçtı)."""
+    lead_id = pick(fake, segment="founder")
+    other = Agent(client, Store(":memory:"), Settings(mode="targeted", db_path=":memory:"))
+    fake.leads[lead_id]["permissions"]["voice"] = False
+    customer = Customer({"whatsapp": ["Fiyat ne kadar?", ("Bu fiyat uygun. Evet, almak istiyorum; devam edelim.", True)]})
+    fake.set_customer(lead_id, customer)
+    await other.run_lead(lead_id)  # ilk süreç açılışı yapar, müşteri yanıtlar
+    fresh = Agent(client, store, Settings(mode="targeted", db_path=":memory:"))  # yeni süreç: yerel kayıt yok
+    fresh._targets[lead_id] = None
+    await fresh.sync_run()
+    await fresh._wake_many([(lead_id, ())])
+    await fresh.run_until_idle()
+    assert not store.traces(kind="verifier_block"), store.traces(kind="verifier_block")
+    assert len(orders(fake, lead_id)) <= 1

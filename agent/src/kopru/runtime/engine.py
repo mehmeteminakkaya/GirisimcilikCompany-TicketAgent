@@ -500,6 +500,20 @@ class Engine:
         named, fit = u.slots.get("tier_id"), recommend_tier(declared) if declared else None
         startup_team = _has_any(fold(text), ("startup", "start-up", "girisim", "scale-up", "kurucu ortag", "co-founder",
                                              "cofounder"))
+        # Müşterinin sorusunda bir bilet adının geçmesi ("Founder Pass ile yatırımcı görüşmesi garanti mi?") o bileti
+        # istediği anlamına gelmez (gerçek sandbox, 29 Kasım: operatör ve öğrenci müşterilere bu yüzden Founder Pass
+        # satıldı). Bilet role göre belirlenir: kayıttaki ya da beyan edilen role uymayan bir bilet adı yalnızca
+        # anıldıysa yok sayılır; müşteri onu açıkça istiyorsa aşağıdaki açıklama yapılır.
+        known = u.slots.get("segment") or ctx.segment
+        role_tier = recommend_tier(known) if known else None
+        wants_named = u.purchase in ("intent", "explicit_yes") or bool({"eligibility", "recommend"} & set(u.questions))
+        if (named and role_tier and named != role_tier and named != _OPEN_TIER and not startup_team and not wants_named
+                and not declared):
+            u.slots.pop("tier_id")
+            named = None
+        if (named and not fit and role_tier and named != role_tier and named != _OPEN_TIER and self._kb().tier(named)
+                and not self._kb().requires_approval(named) and not startup_team):
+            fit, declared = role_tier, known  # kayıttaki role uymayan, onay gerektirmeyen bileti açıkça istiyor
         if (named and fit and named != fit and named != _OPEN_TIER and self._kb().tier(named)
                 and not self._kb().requires_approval(named) and not startup_team):
             u.slots.pop("tier_id")
@@ -790,6 +804,9 @@ class Engine:
             parts = [(m, {**p, "greeted": True}) if m == M.ANSWER and p.get("topic") == "who" else (m, p) for m, p in parts]
         if not force:
             parts = M.filter_legal(parts, ctx, channel)
+        if parts and channel != "voice" and not ctx.greeted.get(channel) and not any(m in (M.GREET, "email") for m, _ in parts):
+            # Bu kanaldaki ilk mesajımız: kimlik ve yapay zekâ beyanıyla başlar (müşteri bize önce yazmış olsa da).
+            parts = [(M.GREET, {"short": True})] + parts
         parts = self._settle_ineligible(ctx, parts, reply)
         if not parts:
             return reply

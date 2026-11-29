@@ -134,6 +134,8 @@ def greet(f: Facts, p: dict) -> str:
     f.cite("lead", ctx.lead_id)
     why_tr = _SOURCE_TR.get(ctx.source, "etkinliğe ilgi gösterdiğiniz")
     why_en = _SOURCE_EN.get(ctx.source, "you showed interest in the event")
+    if p.get("short"):
+        return f.t(f"Merhaba {name}, {_identity(f)}.", f"Hello {name}, {_identity(f)}.")
     if f.channel == "voice" and not p.get("ask", True):
         # Müşteri telefonu bir soruyla açtı: kimlik söylenir, "müsait misiniz" sorulmaz; yanıt hemen ardından gelir.
         return f.t(f"Merhaba {name}, {_identity(f)}. {_cap(why_tr)} için arıyorum.",

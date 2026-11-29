@@ -227,6 +227,11 @@ class Agent:
                 if event.get("lead_id"):
                     by_lead.setdefault(event["lead_id"], []).append(event)
             waking = {lead_id: events for lead_id, events in by_lead.items() if any(self._wakes(e) for e in events)}
+            if self.settings.mode == "targeted":
+                # Hedefli modda yalnızca bu koşunun müşterileri işlenir. Aynı run'da başka bir süreç (ya da ekip
+                # arkadaşı) çalışıyorsa onun müşterilerinin olaylarına karışılmaz: aksi halde iki ajan aynı sesli
+                # oturuma tur gönderir (gerçek sandbox, 29 Kasım: IDEMPOTENCY_CONFLICT ve yarım kalan görüşmeler).
+                waking = {k: v for k, v in waking.items() if k in self._targets or self.store.load_ctx(k)}
             # Önceki turda sandbox hatasıyla yarım kalan lead'ler (en çok üç deneme) yeniden uyandırılır.
             retrying = [lead_id for lead_id, n in self._retry.items() if n <= 3 and lead_id not in waking]
             await self._wake_many(
