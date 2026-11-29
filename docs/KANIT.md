@@ -106,7 +106,7 @@ Aynı koşuda bir hata sınıfı daha bulundu ve düzeltildi:
 
 | Anlayıcı | Doğru |
 |---|---|
-| Kural tabanlı | 8/16 |
+| Kural tabanlı | 10/16 (29 Kasım'da itiraz kalıpları genişletilmeden önce 8/16) |
 | Claude (`claude-fable-5-2`, orta efor) | 16/16 |
 
 Çağrı başına ortalama 2,3 saniye; yaklaşık 3.700 girdi ve 180 çıktı token. Riskli alanlarda kod temkinli

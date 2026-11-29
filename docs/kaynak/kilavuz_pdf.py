@@ -451,7 +451,7 @@ def build() -> None:
     story.append(P("Sahnede söylenebilecek diğer rakamlar", "h2"))
     story.append(table([
         ["Ne", "Rakam"],
-        ["Müşteriyi anlama, 16 bilerek zor cümle", "Claude 16 doğru, kural tabanlı anlayıcı 8 doğru"],
+        ["Müşteriyi anlama, 16 bilerek zor cümle", "Claude 16 doğru, kural tabanlı anlayıcı 10 doğru"],
         ["Gecikme", "Tur başına 1 model çağrısı, yaklaşık 2,3 saniye"],
         ["Zararlı model cümlesi denemesi", "18 zararlı cümle, hiçbiri müşteriye gitmedi"],
         ["21 müşteri, kendi simülatörümüzde", "Sırayla 22,7 sn, eşzamanlı 2,1 sn; sonuç aynı"],

@@ -7,7 +7,7 @@ Son güncelleme: 29 Kasım 2026. Plan: [plan/PLAN.md](../plan/PLAN.md). Kod: [ag
 
 - **Gerçek sandbox:** 10 açık senaryoda, dört ayrı sıfırlanmış run'da 10/10 (28 Kasım 2026 17:55, 20:19, 22:01 ve 29 Kasım 2026 05:31 UTC). Kayıtlar: [skor-kayitlari.md](skor-kayitlari.md). Dört koşuda da müşteriler tek tek, hedefli modda çalıştırıldı.
 - **29 Kasım'daki düzeltmeler** (üç denetçinin iki turu ve ekip arkadaşının kör testi) hem çevrimdışı hem canlı doğrulandı: 742 test, 1.000 müşterilik karne ve 1.600 konuşmalık tekrar turu temiz; 05:31 UTC koşusu bu sürümle alındı. Otomatik mod ve eşzamanlı çalışma gerçek sandbox'ta hâlâ denenmedi.
-- **Müşteriyi anlama** Claude ile (`claude-fable-5-2`, orta efor). Cevap cümleleri şablonlardan gelir; Claude yalnızca başa, denetimden geçen tek bir karşılama cümlesi ekler. Claude'a ulaşılamazsa ya da `anthropic` paketi kurulu değilse ajan kural tabanlı anlayıcıyla devam eder (16 zor cümlede 8 doğru).
+- **Müşteriyi anlama** Claude ile (`claude-fable-5-2`, orta efor). Cevap cümleleri şablonlardan gelir; Claude yalnızca başa, denetimden geçen tek bir karşılama cümlesi ekler. Claude'a ulaşılamazsa ya da `anthropic` paketi kurulu değilse ajan kural tabanlı anlayıcıyla devam eder (16 zor cümlede 10 doğru; 29 Kasım sabahı yeniden ölçüldü, Claude 16/16).
 - **Gerçek sandbox varsayılan olarak kilitli.** Canlı koşular `evals/live_run.py` ile ve her seferinde kullanıcının açık onayıyla yapılır.
 - **Model anahtarı:** 28 Kasım gecesi harcama sınırına takıldı, sınır yükseltildi. Zor müşteri testinin tam koşusu yaklaşık 800 çağrı tutar; maliyetli işten önce sayı söylenip onay alınır.
 

@@ -69,7 +69,7 @@ Sunumdan önce beş kez baştan sona prova yapın; biri bilerek ağ kesikken ols
 | Modelin uydurmasını nasıl engelliyorsunuz? | Model fiyat ve kural cümlesi yazmıyor. Yazdığı tek cümle sayı, söz ve soru içeremiyor; giden her metin 15 kuraldan geçiyor. 18 zararlı cümleyle denedik, hiçbiri gönderilmedi. |
 | Müşterinin gerçekten "evet" dediğini nereden biliyorsunuz? | Onayın hakemi sunucu. Sunucuda onay kaydı yoksa sipariş oluşmuyor; ajan bileti ve fiyatı geri okuyup soruyor. |
 | Fiyat ya da stok değişirse? | Teklif her seferinde sunucudan alınıyor; eski teklif reddedilirse yenisi alınıp müşteriye söyleniyor ve onay yeniden isteniyor. |
-| Neden serbest bir agent değil? | Buradaki hatalar pahalı ve geri alınamaz. Modeli dil için, kodu kurallar için kullanıyoruz. 16 zor cümlede model 16, kurallar 8 doğru anladı; ikisini birlikte kullanıyoruz. |
+| Neden serbest bir agent değil? | Buradaki hatalar pahalı ve geri alınamaz. Modeli dil için, kodu kurallar için kullanıyoruz. 16 zor cümlede model 16, kurallar 10 doğru anladı; ikisini birlikte kullanıyoruz. |
 | 1.000 personada nasıl davranır? | Lead başına sıra, sınırlı eşzamanlılık, Retry-After'a uyum. Sahte sandbox'ta 21 lead sırayla 22,7 saniye, eşzamanlı 2,1 saniye. Gerçek sandbox'ta eşzamanlı ölçmedik. |
 | Maliyet ve gecikme? | Müşteri turu başına bir model çağrısı, ortalama 2,3 saniye, yaklaşık 3.700 girdi ve 180 çıktı token. |
 | En zayıf yanınız? | Kendi simülatörümüz organizatörünkiyle aynı değil; cümleler şablon; gecikmeli takip yok. |
