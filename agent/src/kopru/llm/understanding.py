@@ -136,6 +136,15 @@ _NOT_INTERESTED = ("ilgilenmiyorum", "ilgim yok", "not interested")
 # Nazik ret: bir yan teklife (soruyu iletme, başvuru açma) verilmişse satışın reddi sayılmaz.
 _DECLINE = ("no thanks", "no thank you", "gerek yok", "istemiyorum tesekkur")
 _SIDE_QUESTIONS = frozenset({"pass_question", "matchmaking_offer", "tier_choice"})
+# "Online yeter" itirazının parçaları (katlanmış metin üzerinde aranır).
+_REMOTE = ("online", "linkedin", "zoom", "uzaktan", "internetten", "internet uzerinden", "sanal", "virtual", "remote",
+           "video call", "goruntulu", "webinar", "slack", "discord", "e-posta ile tanis", "dm ")
+_WHY_COME = ("neden gel", "niye gel", "neden katil", "neden ucay", "neden ucmam", "neden istanbul", "gelmeme gerek",
+             "gelmem gerek", "gitmeme gerek", "why should i come", "why come", "why should i attend", "why attend",
+             "why fly", "why travel", "why go", "why bother", "worth the trip", "worth flying", "need to be there",
+             "need to come", "gerek var mi", "ne gerek var", "fark ne", "what's the difference", "what is the difference")
+_IN_PERSON = ("yuz yuze", "bizzat", "fiziksel", "in person", "face to face", "face-to-face", "physically", "there in person",
+              "istanbul'a kadar", "istanbula kadar", "all the way", "fly over", "ucup gel")
 _AVAILABLE = ("musaitim", "buyrun", "dinliyorum", "go ahead", "i have a few minutes", "i have time", "uygunum",
               "sure", "tabii")
 _NUMBER_WORDS = {"iki": 2, "uc": 3, "dort": 4, "bes": 5, "two": 2, "three": 3, "four": 4, "five": 5}
@@ -234,7 +243,13 @@ class RuleUnderstander:
         if "travel" in u.questions or "visa" in u.questions:
             if _has(t, "pahali", "masraf", "expensive", "dahil mi", "included", "cost"):
                 u.objections.append("travel_cost")
-        if "online" in t and _has(t, "network", "ag ", "neden", "why", "zaten", "already"):
+        # "Online / uzaktan da tanışırım, neden geleyim?" itirazı. Müşteri "online" kelimesini kullanmadan da
+        # söyleyebiliyor (LinkedIn, Zoom, uzaktan, yüz yüze gerek var mı); kör testte bu itiraz hiç tanınmadı.
+        remote = _has(t, *_REMOTE)
+        why_come = _has(t, *_WHY_COME)
+        cost_talk = "travel_cost" in u.objections or _has(t, "pahali", "masraf", "expensive", "cost", "dahil mi", "included")
+        if (remote and (why_come or _has(t, "network", "ag ", "zaten", "already", "yeter", "enough"))) or (
+                why_come and _has(t, *_IN_PERSON) and not cost_talk):
             u.objections.append("online_value")
             u.questions.append("online_value")
         if _has(t, "pahali", "yuksek", "expensive", "too much", "butcemi asiyor", "too high") and "travel" not in u.questions:
