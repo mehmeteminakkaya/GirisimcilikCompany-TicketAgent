@@ -234,5 +234,10 @@ def merge(base: Understanding, d: dict[str, Any], pending_type: str | None, text
 def make_understander(settings: Any) -> Any:
     """Ayarlara göre anlayıcı: ``claude`` seçili ve anahtar varsa Claude, aksi halde kurallar."""
     if getattr(settings, "llm_backend", "rules") == "claude" and getattr(settings, "llm_api_key", ""):
-        return ClaudeUnderstander(settings.llm_api_key, settings.llm_model, settings.llm_effort)
+        try:
+            return ClaudeUnderstander(settings.llm_api_key, settings.llm_model, settings.llm_effort)
+        except ImportError:
+            # `anthropic` paketi kurulu değil (pip install -e ".[llm]"): ajan çökmez, kural tabanlı anlayıcıyla
+            # devam eder. Bu sessiz kalmamalı; çağıran taraf anlayıcının türünü raporlar (run.py doctor, live_run).
+            print("UYARI: anthropic paketi yok; Claude yerine kural tabanlı anlayıcı kullanılıyor.", flush=True)
     return RuleUnderstander()

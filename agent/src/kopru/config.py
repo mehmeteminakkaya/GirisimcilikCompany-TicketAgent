@@ -54,7 +54,7 @@ class Settings:
     db_path: str = "kopru.sqlite"
     # LLM arka ucu: "rules" (kural + şablon, çevrimdışı) veya "claude".
     llm_backend: str = "rules"
-    llm_model: str = "claude-opus-5-5"
+    llm_model: str = "claude-fable-5-2"  # ölçümlerin yapıldığı model (docs/KANIT.md)
     llm_effort: str = "medium"
     llm_api_key: str = ""
     # Yanıtı modele toparlatan isteğe bağlı katman (llm/writer.py). Varsayılan kapalı: şablon olduğu gibi gider.
@@ -66,6 +66,9 @@ class Settings:
     # Dokunuş sınırları (plan/EK-B, B4).
     max_unanswered_per_channel: int = 1
     max_unanswered_total: int = 3
+    # Müşteri yazdıkça yanıt veririz, ama satışta ilerleme (yer ayırma, sipariş, opt-out) olmadan bir kanalda
+    # art arda en fazla bu kadar yanıt gider; sonra konu bir kez ekibe bağlanır ve ajan o kanalda susar.
+    max_replies_without_progress: int = 8
     # Olay yoklaması: gerçek sandbox'ta müşteri yanıtı gecikmeli gelir; yoklamalar arasında beklenir ve
     # art arda ``idle_polls`` boş yoklamadan sonra durulur. Sahte sandbox'ta bekleme gerekmez.
     poll_seconds: float = 0.0
@@ -90,7 +93,7 @@ class Settings:
             max_parallel_leads=int(merged.get("KOPRU_MAX_PARALLEL_LEADS", "4")),
             db_path=merged.get("KOPRU_DB_PATH", "kopru.sqlite"),
             llm_backend=merged.get("KOPRU_LLM_BACKEND", "rules"),
-            llm_model=merged.get("KOPRU_LLM_MODEL", "claude-opus-5-5"),
+            llm_model=merged.get("KOPRU_LLM_MODEL", "claude-fable-5-2"),
             llm_effort=merged.get("KOPRU_LLM_EFFORT", "medium"),
             llm_api_key=merged.get("ANTHROPIC_API_KEY", ""),
             llm_writer=_truthy(merged.get("KOPRU_LLM_WRITER")),

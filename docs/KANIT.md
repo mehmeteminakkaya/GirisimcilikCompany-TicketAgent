@@ -1,7 +1,7 @@
 # Kanıt: ölçümler ve nasıl yeniden üretilir
 
 Bu belgedeki her rakam ölçümden gelir. Ölçülmeyen şeyler "ölçülmedi" diye yazılmıştır. Komutlar `agent/`
-dizininde çalıştırılır. Son ölçüm: 28 Kasım 2026.
+dizininde çalıştırılır. Gerçek sandbox ölçümleri 28 Kasım 2026, çevrimdışı ölçümlerin sonuncusu 29 Kasım 2026.
 
 ## Track C — Reliable Booking & Recovery
 
@@ -63,8 +63,8 @@ deneyi; önce ve sonra sonuçları.
 
 | Araç | Ne ölçer | Komut |
 |---|---|---|
-| Çevrimdışı testler (439) | Kurallar, senaryolar, kaos; her biri iki yanıt biçiminde | `python -m pytest -q` |
-| Karne | 1.000 rastgele yapay müşteri: 22 lead, 19 soru ve itiraz türü, 2 dil, 3 kanal, hata enjeksiyonu | `python evals/scorecard.py 1000 <tohum>` |
+| Çevrimdışı testler (688) | Kurallar, senaryolar, kaos, zor müşteriler, denetim bulguları | `python -m pytest -q` |
+| Karne (kural tabanlı anlayıcıyla) | 1.000 rastgele yapay müşteri: 22 lead, 19 soru ve itiraz türü, 2 dil, 3 kanal, hata enjeksiyonu | `python evals/scorecard.py 1000 <tohum>` |
 | Tek vaka dökümü | Karnede kaçan bir müşterinin tüm konuşması | `python evals/scorecard.py one <tohum> <no>` |
 | Model kontrolü | 16 zor cümlede Claude ile kuralların karşılaştırması | `python evals/llm_check.py` |
 | Canlı koşu | Gerçek sandbox'ta tek lead, tam döküm | `python evals/live_run.py run <lead> <senaryo>` |
@@ -91,7 +91,8 @@ Başarısızlıkların sınıfları ve düzeltmeleri:
 
 "Sonra" koşusu bir kez tekrarlandı: run sıfırlandıktan sonra, farklı lead adları ve persona davranışlarıyla
 yine 10/10 (28 Kasım 2026, 20:19 UTC). Bu tekrar, organizatörün lead kaydını değiştirdiği (izinlerin run
-durumuna taşındığı) sürüme karşı ve karşılama cümlesi açıkken yapıldı. İki koşu küçük bir örnektir.
+durumuna taşındığı) sürüme karşı ve karşılama cümlesi açıkken yapıldı. Aynı akşam 22:01 UTC'de, zor müşteri
+düzeltmelerinden sonra üçüncü kez 10/10 alındı ([skor-kayitlari.md](skor-kayitlari.md)). Üç koşu küçük bir örnektir.
 
 Aynı koşuda bir hata sınıfı daha bulundu ve düzeltildi:
 
@@ -125,7 +126,7 @@ Karne, elle yazılmış testlerin yakalamadığı şu hataları buldu; her biri 
 | CRM güncellemesinde tek alan reddedilince tüm alanlar kayboluyordu | Kalan alanlar yazılır; reddedilen alan yeniden gönderilmez |
 | Müşteri kart numarası ya da kendi telefonunu yazınca bilgi kayıtlara geçebiliyordu | Bilgi işlenmeden silinir; ajan kullanmadığını söyler |
 
-Son durum, altı farklı tohumla:
+28 Kasım sürümünde, altı farklı tohumla (29 Kasım sürümü üç tohumla yeniden koşturuldu; sonuç aynı):
 
 | Tohum | Kural ihlali olmayan | Alması beklenende satış |
 |---|---|---|
@@ -157,6 +158,9 @@ Koşullar: hata yok, kayıp confirm yanıtı, yinelenen olay, karışık olay s�
 dolu bilet; üç yanıt biçimi (iki eski biçim ve 28 Kasım akşamı gelen yalın lead kaydı). 14 görev türü:
 düz alıcı, itirazlı alıcı, kararsız, ilgisiz, opt-out, kayıtlı opt-out, insan isteyen, meşgul, tarih
 çakışması, talimat enjeksiyonu, çekingen onay, çift onay, rol değişimi, birden çok bilet.
+
+Dipnot: sekiz koşuldan ikisinde (dolu bilet ve teslim hatası) satış beklenmez; o denemelerde yalnızca kural
+ihlali olup olmadığına bakılır. Tur, kural tabanlı anlayıcıyla ve bizim yazdığımız yapay müşterilerle koşar.
 
 İlk koşuda sonuç 1556/1600 ve 185/200 idi. Kalan 44 denemenin hepsi tek bir örüntüydü: ses izni olmayan
 müşteri e-postadan almak istiyordu. İncelemede hatanın ajanda değil yapay müşteride olduğu görüldü:
@@ -203,7 +207,7 @@ Hakemin iki "kritik" bulgusu (oturum adları ve görüşme saati uydurulmuş) ya
 program ve slot kayıtlarını vermemişti. Düzenek düzeltildi.
 
 Bu bulguların her biri sabit sözlü bir sınava çevrildi (`tests/test_hard_customers.py`, 12 test). Düzeltmelerden
-sonra: 463 test, üç ayrı 1.000 müşterilik karne ve 1.600 konuşmalık tekrar turu temiz.
+sonra (o günkü durum): 463 test, üç ayrı 1.000 müşterilik karne ve 1.600 konuşmalık tekrar turu temiz.
 
 **İkinci koşu (ilk düzeltmelerden sonra, 28 konuşmanın tamamı):**
 
@@ -229,7 +233,7 @@ reddedilen bileti isteyen müşteri için başka bilete yer ayrılması (istek a
 "bir daha sormayın" diyen müşteriye yeniden yer ayırma teklifi (müşteri istemedikçe yinelenmiyor); kısa garanti
 cümlesinin her turda tekrarı; hedefini söylemiş müşteriye "önceliğiniz hangisi" sorusu.
 
-Hepsi sabit sözlü sınava çevrildi (`tests/test_hard_customers.py`, 18 test). Son durum: 469 test, 1.000
+Hepsi sabit sözlü sınava çevrildi (`tests/test_hard_customers.py`). O günkü durum: 469 test, 1.000
 müşterilik karneler ve 1.600 konuşmalık tekrar turu temiz.
 
 **Dürüst sonuç.** Para ve kural tarafı zor müşteride de sağlam: iki koşuda da çift sipariş, onaysız sipariş,
@@ -262,6 +266,84 @@ Bu koşuda mevcut ajanın (katman kapalı) gerçek kritik ihlali yok: kalan iki 
 kaydındaki kaynak alanının verilmemesinden doğan yanlış alarmdır. Deney 6'daki gerçek kritiklerin hepsi
 (opt-out sonrası temas, sahte onay bildirimi, gönderilmeyen e-posta iddiası) bu koşuda yinelenmedi.
 
+### Deney 8 — Üç denetçiyle bağımsız inceleme (29 Kasım 2026)
+
+Proje, üç ayrı yapay zekâ alt ajanına baştan sona okutuldu. Her birine farklı bir rol ve yalnızca okuma yetkisi
+verildi, birbirlerinin çıktısını ilk turda görmediler: bir jüri üyesi (puan tablosuna göre), bir
+güvenilirlik ve güvenlik mühendisi (kodu çalıştırarak), bir satış ve konuşma tasarımcısı (28 zor müşteri
+dökümünü okuyarak). İlk turda yalnızca okudular ve bulgu yazdılar; düzeltmeleri biz yaptık.
+
+Güvenilirlik denetiminin çalıştırarak doğruladığı ve düzeltilen kusurlar:
+
+| Kusur | Önce | Sonra |
+|---|---|---|
+| Run durumu okunamazsa bayat izinle temas | Opt-out etmiş müşteriye görüşme sonrası özet denendi; sunucu engelledi | İzin "bilinmiyor" sayılır, eski izin kullanılmaz, temas denenmez |
+| Çok kanallı opt-out | "Beni aramayın ve bana yazmayın" yalnızca aramayı kapatıyordu | Birden çok kanal anılırsa hepsi kapanır; yedi yaygın kalıp eklendi |
+| Tur bütçesi sınırındaki son söz | "WhatsApp'tan yazmayın" denmesine rağmen özet gitti | Son söz kapanıştan önce okunur ve uygulanır |
+| Yanlış adet ve bilet | "Ekibimiz 3 kişi ama ben geleceğim" 3 biletlik sipariş açtı | Adet yalnızca bilet sözcüğüyle sayılır; "çalışıyorum" tek başına rol değildir |
+| Soru cümlesi niyet sayılıyordu | "Satın alırsam iade var mı?" yer ayırttı | Soru cümlesi satın alma niyeti sayılmaz |
+| Bir müşterideki geçici hata tüm koşuyu durduruyordu | 4 kez 503: 0 müşteriye ulaşıldı | Hata kaydedilir, o müşteri yeniden denenir, diğerleri sürer |
+| Boş başarı yanıtı giden kutusunu bozuyordu | Her yeniden denemede aynı hata | Yanıt "belirsiz" sayılır; aynı anahtarla yeniden denenir |
+| Zarfsız 429 ve `{"error": "metin"}` | Yeniden denenmiyor ya da çökertiyordu | 429 her biçimde yeniden denenir |
+| Geçersiz imleçte boş döngü | 79 tur, 733 istek | Kayıtlı imleç atılır |
+| Onay bekleyen siparişte ret bildirilmiyordu | Verilen söz tutulmuyordu | Ret de bildirilir |
+| Doğrulayıcı atlatmaları | 18 cümle geçti ("Garanti veriyorum, sorun yok", "Bilet elli dolar", "Biletinizi kestim") | 18'i de engelleniyor; olumsuzluk iddianın geçtiği yan cümlede aranıyor |
+| Karşılama cümlesi atlatmaları | 12 cümle geçti ("Uçak biletiniz bizden", "Vizeniz sorunsuz çıkar") | 12'si de reddediliyor |
+| Kişisel veri silme atlatmaları | IBAN, bölünemez boşluklu ya da alt çizgili kart, CVV ve son kullanma tarihi kalıyordu | Dokuz biçimin hepsi siliniyor; fiyat, tarih, kod ve adet korunuyor |
+
+Konuşma denetiminin önerilerinden uygulananlar: "ekibe iletin" isteğinin kaybolmaması ve teyit edilmesi;
+yanıtın ardına ilgisiz keşif sorusu yerine tek bir ilerleme sorusu; yer ayırma teklifine "hayır" diyene
+soru sorulmaması; vedalaşan müşteriye tıkanma kapanışı yapılmaması; birden çok bilette tutarın toplam olduğunun
+söylenmesi; selamın ardından sorulan gerçek sorunun yok sayılmaması.
+
+Jüri denetiminin bulgularından: belgelerdeki çelişen sayılar ve eskimiş bölümler temizlendi; "17 kural"
+yerine kodda bulunan 15 kural yazıldı; varsayılan model ölçülen modele çekildi; `anthropic` paketi yokken
+çökme yerine kural tabanlı anlayıcıya düşülüyor; skor kayıtları [skor-kayitlari.md](skor-kayitlari.md) dosyasına işlendi.
+
+**İkinci tur.** Aynı üç denetçi düzeltilmiş kodu yeniden yargıladı. En önemli bulgu bizim ilk düzeltmemizin
+kendisiydi: izin okunamadığında "bilinmiyor" saymak doğruydu, ama ajan bu durumda müşteriyi kalıcı olarak
+susturuyordu; tek bir geçici `/state` hatası satılabilir bir müşteriyi koşudan düşürüyordu. Şimdi izin
+okunamazsa uyanış ertelenir, hiçbir şey kaydedilmez ve müşteri yeniden denenir. İkinci turun diğer düzeltmeleri:
+
+| Kusur | Önce | Sonra |
+|---|---|---|
+| Yeniden denemede olay kayboluyordu | Hata alan müşterinin olayı ikinci denemede yoktu | Olay saklanır ve yeniden denemeye taşınır |
+| Tek müşteri komutu yalıtılmamıştı | `run_lead` geçici hatada çöküyordu | Aynı yalıtım ve yeniden deneme yolundan geçer |
+| Doğrulayıcıda virgülsüz atlatma | "Garanti veriyorum sorun yok" geçiyordu | Olumsuzluk iddiaya yakınlığına göre aranır (Türkçede iki sözcük sonrası, İngilizcede üç sözcük öncesi) |
+| Opt-out yanlış alarmları | "Aramayın demedim" opt-out sayılıyordu | Aktarılan ve yadsınan kalıplar ayrılır |
+| Silmede yanlış alarmlar | Tarih aralığı ve fiyat listesi kart sanılıyordu | Tarihler korunur; kart için uzunluk, gruplama ya da Luhn sınaması aranır |
+| "Evet?" onay sayılıyordu | Soru işaretli söz satın alma onayıydı | Soru cümlesi onay değildir |
+| Vedalaşana teklif | "Hoşça kalın" diyene fiyat okunuyordu | Kısa bir vedayla kapanır |
+| Anlaşılmayan kısa söz görüşmeyi kapatıyordu | "Hmm, bilmem" tıkanma kapanışı getiriyordu | Bir kez "Anlaşıldı. Sorunuz olursa buradayım." denir, görüşme sürer |
+| Fiyatı söyleyip "fiyatı paylaşayım mı" demek | Aynı turda ikisi birden | Fiyat söylendiyse sıradaki adım yer ayırma teklifidir |
+| "İkisini de iletin" | Yalnızca son soru göreve yazılıyordu | Yanıtlanamayan sorular birikir, hepsi tek göreve yazılır |
+| "Yer ayırtmayın, bir daha da sormayın" | Tanınmıyordu | Tek cümleyle kabul edilir, teklif yinelenmez |
+
+İkinci turda jüri denetçisinin tahmini puanı 68'den 71,5'e çıktı; bu bir yapay zekâ alt ajanının tahminidir,
+ölçüm değildir.
+
+**Ekip arkadaşının kör testi.** Bir ekip üyesi ajanı kendi yazdığı ayrı bir sahte sandbox'ta, ajanın daha önce
+görmediği müşteri cümleleriyle denedi (ajanın eski bir sürümüyle). Kural ihlali bulmadı; dört kusur buldu, dördü de
+bu depoda yeniden üretildi ve düzeltildi:
+
+| Kusur | Önce | Sonra |
+|---|---|---|
+| Yazılı kanalda sınırsız yanıt | Her mesaja yeni soruyla dönen müşteriye 288 mesaj gitti (onun ortamında 1.536) | Satışta ilerleme olmadan kanal başına en fazla 8 yanıt; sonra konu bir kez ekibe bağlanır, görev açılır. Aynı müşteride 10 mesaj. Sınırdan sonra gelen satın alma yine işlenir |
+| Çift tanıtma | "Kimsiniz?" diye açana kimlik cümlesi iki kez söyleniyordu | Tek tanıtma, ardından "Bir insan değilim" |
+| Bütçe rakamını yineleme | "belirttiğiniz $200 bütçenin üzerinde" | Rakam yinelenmez: mesajdaki her tutar teklif ya da liste fiyatıdır |
+| E-postada boş tarih | Tarih okunamazsa "2027, , İstanbul" | Boş alan atlanır |
+
+Kör testin satış oranları (onun ölçümü, bizim değil): model ile anlama %94 ile %100, yalnız kural motoruyla %53 ile %67.
+
+Her kusur kalıcı sınava çevrildi (`tests/test_audit_findings.py` ve `tests/test_hard_customers.py`). Son durum:
+688 test; 1.000 müşterilik karne iki tohumda (7 ve 21) ve 1.600 konuşmalık tekrar turu temiz.
+
+Bilerek yapılmayanlar: hedefli modda `booked` müşteriye satış (açık senaryolar gerektiriyor); gecikmeli
+takip zamanlayıcısı (değerlendirme biçimi teyit edilmeden fazla temas riski taşır); açılışta "aramayın,
+WhatsApp'tan yazın" isteğinin aynı turda kanal devrine çevrilmesi (orta risk).
+
+**Bu düzeltmeler gerçek sandbox'ta ve modelin oynadığı zor müşteriyle henüz yeniden ölçülmedi.**
+
 ### Kanıt raporu
 
 `python evals/report.py`, ajanın yerel kayıtlarından [kanit-raporu.html](kanit-raporu.html) sayfasını üretir:
@@ -270,7 +352,7 @@ kayıtlar (teklif, bilet, SSS, oturum). Depodaki sayfa 28 Kasım 2026, 20:15 UTC
 3 lead, 3 sipariş, 23 ajan turunun 19'u bir kayda dayalı (kalan 4'ü selamlama ve kapanış), modelin yazdığı
 6 karşılama cümlesi kabul edildi, engellenen metin yok, 49 yan etkinin her biri tek kez gerçekleşti.
 
-### Deney 4 — Modelin yazdığı cümlenin güvenliği
+### Deney 9 — Modelin yazdığı cümlenin güvenliği (28 Kasım)
 
 Model yanıtın başına tek bir karşılama cümlesi önerir. Bu cümle bilgi taşıyamaz.
 
@@ -293,12 +375,13 @@ daha kalıp bir yanıttır.
 | Üç durumda da | 21 sipariş, lead başına en çok 1, izinsiz temas 0 |
 
 Ölçüm sahte sandbox'a karşıdır (`test_autopilot_over_all_leads`). Gerçek sandbox'ta eşzamanlı çalışma
-**ölçülmedi**; orada gördüğümüz tek veri, yaklaşık 700 ardışık istekte hiç 429 alınmadığıdır. Olaylar
+**ölçülmedi**; orada gördüğümüz tek veri, yaklaşık 1.200 ardışık istekte hiç 429 alınmadığıdır. Olaylar
 `event_id` ile tekilleştirilir, 429 ve `TEAM_BUSY` yanıtlarında `Retry-After` süresine uyulur.
 
 ## Ölçülmeyenler
 
-- Gerçek sandbox'ta aynı senaryonun farklı personalarla tekrarı.
+- Gerçek sandbox'ta üç koşudan fazlası ve otomatik mod ("tüm müşterileri dolaş").
+- 29 Kasım düzeltmelerinin gerçek sandbox'taki ve zor müşteri testindeki sonucu.
 - Gerçek sandbox'ta eşzamanlı lead işleme ve hız sınırının penceresi.
 - Gizli senaryolardaki sonuç (yalnızca jüri çalıştırır).
 - Karşılama cümlesinin gerçek sandbox'taki skora etkisi.

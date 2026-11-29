@@ -12,9 +12,9 @@ Kural: canlı bölümde gerçek API çağrısı ve sitedeki sandbox durumu göst
 |---|---|---|
 | 0:00–0:20 | Başlık slaytı | "Köprü bilet satan bir bot değil. Para işlemi yapan bir satış ajanının kural çiğneyememesi için yazılmış bir katman. Yapay zekâ konuşur ve anlar; fiyatı, siparişi ve izni kod uygular." |
 | 0:20–1:00 | Terminal: canlı koşu başlar (komut 1). Sağda sitenin Sesli Simülasyon sayfası | "Şu an gerçek sandbox'ta bir lead'i arıyoruz. Müşteri organizatörün personası; ne diyeceğini bilmiyoruz. Fiyatı ajan hesaplamıyor, her seferinde sunucudan teklif alıyor." |
-| 1:00–1:35 | `docs/kanit-raporu.html` | "Bu sayfa ajanın kendi kayıtlarından üretiliyor. Her cümlenin altında dayandığı kayıt var: şu fiyat şu tekliften, şu cevap şu SSS'den. Yeşil çizgili cümleyi model yazdı; içinde sayı, söz ya da soru varsa gönderilmiyor." |
+| 1:00–1:35 | `docs/kanit-raporu.html` | "Bu sayfa ajanın kendi kayıtlarından üretiliyor. Her turun altında dayandığı kayıtlar ve "ajan şöyle anladı" satırı var: şu fiyat şu tekliften, şu cevap şu SSS'den. Müşteriyi anlayan Claude; 16 zor cümlede Claude 16, kurallar 8 doğru anladı. Yeşil çizgili cümleyi model yazdı; içinde sayı, söz ya da soru varsa gönderilmiyor." |
 | 1:35–2:15 | Terminal: komut 2 (kayıp yanıt testi), sonra komut 3 | "Şimdi bozalım. Sunucu siparişi yazıyor ama yanıt bize ulaşmıyor. Çoğu ajan burada ikinci siparişi açar. Köprü aynı anahtarla tekrar deniyor: tek sipariş. Aynısını süreci sekiz farklı noktada öldürerek de sınadık." |
-| 2:15–2:45 | Slayt: "28 Kasım akşamı" | "Gerçek bir hata: organizatör dün akşam lead kaydından izinleri kaldırdı. Ajanımız izin göremeyince 28 istekte **kimseye ulaşmadı**. Yanlış kişiye ulaşmaktansa sustu. Düzelttik, aynı akşam 10'da 10 aldık." |
+| 2:15–2:45 | Slayt: "28 Kasım akşamı" | "Gerçek bir hata: organizatör 28 Kasım akşamı lead kaydından izinleri kaldırdı. Ajanımız izin göremeyince 28 istekte **kimseye ulaşmadı**. Yanlış kişiye ulaşmaktansa sustu. Düzelttik, aynı akşam 10'da 10 aldık." |
 | 2:45–3:20 | Terminal: komut 4 çıktısı (önceden koşturulmuş) | "Tek başarılı konuşma kanıt değil. 200 müşteri görevini sekizer farklı koşulda koşturduk: başka dil, başka kanal, kayıp yanıt, hız sınırı, karışık olay sırası. 1.600 konuşmanın hepsi geçti. Bu ölçüm kendi simülatörümüzde; organizatörün personaları farklı davranabilir." |
 | 3:20–3:40 | Sitede sipariş ve CRM kaydı; kapanış | "Küçük bir satış ekibi için: her lead'e aynı gün, izinli kanaldan ulaşılır; izin ihlali ve yanlış vaat kişinin dikkatine değil sisteme bağlıdır; insan yalnızca gereken yerde devreye girer ve özeti hazır bulur. Sınırımız: cümlelerin gövdesi şablon, gecikmeli takip yok." |
 
@@ -66,7 +66,7 @@ Sunumdan önce beş kez baştan sona prova yapın; biri bilerek ağ kesikken ols
 
 | Soru | Yanıt |
 |---|---|
-| Modelin uydurmasını nasıl engelliyorsunuz? | Model fiyat ve kural cümlesi yazmıyor. Yazdığı tek cümle sayı, söz ve soru içeremiyor; giden her metin 17 kuraldan geçiyor. 18 zararlı cümleyle denedik, hiçbiri gönderilmedi. |
+| Modelin uydurmasını nasıl engelliyorsunuz? | Model fiyat ve kural cümlesi yazmıyor. Yazdığı tek cümle sayı, söz ve soru içeremiyor; giden her metin 15 kuraldan geçiyor. 18 zararlı cümleyle denedik, hiçbiri gönderilmedi. |
 | Müşterinin gerçekten "evet" dediğini nereden biliyorsunuz? | Onayın hakemi sunucu. Sunucuda onay kaydı yoksa sipariş oluşmuyor; ajan bileti ve fiyatı geri okuyup soruyor. |
 | Fiyat ya da stok değişirse? | Teklif her seferinde sunucudan alınıyor; eski teklif reddedilirse yenisi alınıp müşteriye söyleniyor ve onay yeniden isteniyor. |
 | Neden serbest bir agent değil? | Buradaki hatalar pahalı ve geri alınamaz. Modeli dil için, kodu kurallar için kullanıyoruz. 16 zor cümlede model 16, kurallar 8 doğru anladı; ikisini birlikte kullanıyoruz. |

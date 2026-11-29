@@ -192,6 +192,59 @@ async def test_cancel_request_after_the_order_gets_the_true_status(agent: Agent,
     assert_clean(store, fake)
 
 
+async def test_pass_it_to_the_team_is_never_lost(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    """Müşteri yanıtlanamayan soruyu "iletin" derken aynı anda satın almaya geçse de görev açılır ve teyit edilir."""
+    customer = Replay([
+        "Buyrun.",
+        "Otoparkınız var mı?",
+        "Peki fiyat ne kadar?",
+        "Otopark sorumu ekibe iletin lütfen. Tamam, almak istiyorum.",
+    ], approve_on=3)
+    fake.set_customer("lead_014", customer)
+    await agent.run_lead("lead_014")
+    tasks = [a["summary"] for a in activities(fake, "lead_014", "follow_up_task")]
+    assert sum("ekibe iletildi" in t for t in tasks) == 1 and any("Otopark" in t for t in tasks), tasks
+    assert "Sorunuzu ekibe ilettim" in " ".join(all_agent_texts(fake, "lead_014"))
+    assert len(active_orders(fake, "lead_014")) == 1
+    assert_clean(store, fake)
+
+
+async def test_no_to_the_seat_offer_is_accepted_without_pushing(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    customer = Replay(["Buyrun.", "Fiyat ne kadar?", "Hayır, yer ayırmayın.", "Etkinlik ne zaman?"])
+    fake.set_customer("lead_014", customer)
+    await agent.run_lead("lead_014")
+    spoken = voice_turns(fake, "lead_014")
+    after_no = spoken[spoken.index(next(t for t in spoken if "yer ayırmıyorum" in t)):]
+    assert "Karar vermenizi en çok ne kolaylaştırır" not in " ".join(spoken)
+    assert not any("Yerinizi ayırmamı ister misiniz" in t for t in after_no)  # müşteri istemedikçe yeniden sorulmadı
+    assert not active_orders(fake, "lead_014")
+
+
+async def test_goodbye_is_not_treated_as_being_stuck(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    customer = Replay(["Buyrun.", "Fiyat ne kadar?", "Tamam, iyi günler.", "İyi günler, görüşürüz."])
+    fake.set_customer("lead_014", customer)
+    await agent.run_lead("lead_014")
+    assert "daha fazla yardımcı olamıyorum" not in " ".join(voice_turns(fake, "lead_014"))
+    assert not [a for a in activities(fake, "lead_014", "follow_up_task") if "aynı soruyu yineledi" in a["summary"]]
+
+
+async def test_answer_is_not_followed_by_an_unrelated_discovery_question(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    customer = Replay(["Buyrun.", "Konuşmacılar kim olacak?"])
+    fake.set_customer("lead_001", customer)
+    await agent.run_lead("lead_001")
+    answer = next(t for t in voice_turns(fake, "lead_001") if "kesinleşmiş değil" in t)
+    assert "öncelik hangisi" not in answer and "paylaşmamı ister misiniz" in answer
+
+
+async def test_total_for_several_tickets_is_stated_as_a_total(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    customer = Replay(["Buyrun.", "3 bilet almak istiyorum, fiyat ne kadar?"])
+    fake.set_customer("lead_014", customer)
+    await agent.run_lead("lead_014")
+    joined = " ".join(all_agent_texts(fake, "lead_014"))
+    assert "3 bilet için toplam" in joined
+    assert_clean(store, fake)
+
+
 async def test_repeated_unanswerable_question_gets_an_honest_reply_not_a_hang_up(agent: Agent, fake: FakeSandbox, store: Store) -> None:
     customer = Replay([
         "Buyrun, dinliyorum.",
@@ -205,3 +258,113 @@ async def test_repeated_unanswerable_question_gets_an_honest_reply_not_a_hang_up
     assert len(spoken) >= 4, spoken
     assert "kayıtlarımda bilgi yok" in " ".join(spoken)
     no_repeats(all_agent_texts(fake, "lead_014"))
+
+
+# --- İkinci denetim turunda bulunan konuşma açıkları -------------------------------------------------------
+
+async def _talk(agent: Agent, fake: FakeSandbox, lines: list[str]) -> list[str]:
+    fake.set_customer("lead_014", Replay(lines))
+    await agent.run_lead("lead_014")
+    return voice_turns(fake, "lead_014")
+
+
+async def test_real_question_after_a_greeting_word_is_answered(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    spoken = await _talk(agent, fake, ["Buyrun.", "Evet müsaitim, otopark var mı?"])
+    assert "kayıtlarımda bilgi yok" in spoken[1], spoken
+
+
+async def test_pickup_phrase_with_a_question_mark_is_still_a_pickup(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    spoken = await _talk(agent, fake, ["Buyrun.", "Evet, buyrun, sizi dinliyorum?"])
+    assert "kayıtlarımda" not in spoken[1], spoken
+
+
+@pytest.mark.parametrize("lines", [["Buyrun.", "Hoşça kalın."], ["Hello, go ahead.", "Bye."]])
+async def test_goodbye_on_the_call_gets_a_goodbye_not_an_offer(agent: Agent, fake: FakeSandbox, store: Store, lines: list[str]) -> None:
+    spoken = await _talk(agent, fake, lines)
+    assert len(spoken) == 2 and "$" not in spoken[1] and "Pass" not in spoken[1], spoken
+
+
+async def test_unclear_short_remark_does_not_end_the_call(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    spoken = await _talk(agent, fake, ["Buyrun.", "Fiyat ne kadar?", "Hmm bilmem", "Etkinlik ne zaman?"])
+    assert spoken[2] == "Anlaşıldı. Sorunuz olursa buradayım."
+    assert "15–16 Mayıs 2027" in spoken[3]  # görüşme sürdü, sonraki soru yanıtlandı
+
+
+async def test_price_stated_in_this_turn_is_not_followed_by_shall_i_share_the_price(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    spoken = await _talk(agent, fake, ["Buyrun.", "Fiyat ne kadar, konuşmacılar kim?"])
+    assert "$231.20" in spoken[1] and "paylaşmamı ister misiniz" not in spoken[1], spoken
+
+
+async def test_pass_both_questions_while_saying_goodbye(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    spoken = await _talk(agent, fake, ["Buyrun.", "Otoparkınız var mı?", "Vejetaryen yemek var mı?",
+                                       "İkisini de ekibe iletin, teşekkürler, iyi günler."])
+    assert spoken[3] == "Sorunuzu ekibe ilettim. Teşekkür ederim, iyi günler."  # ardına teklif eklenmedi
+    tasks = [a["summary"] for a in activities(fake, "lead_014", "follow_up_task")]
+    assert any("Otopark" in t and "Vejetaryen" in t for t in tasks), tasks  # iki soru da göreve yazıldı
+
+
+async def test_pass_both_in_english_opens_one_task_with_both_questions(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    await _talk(agent, fake, ["Hello, go ahead.", "Is there parking?", "Is there vegetarian food?",
+                              "Please pass both to the team."])
+    tasks = [a["summary"] for a in activities(fake, "lead_014", "follow_up_task") if "ekibe iletildi" in a["summary"]]
+    assert len(tasks) == 1 and "parking" in tasks[0] and "vegetarian" in tasks[0], tasks
+
+
+async def test_do_not_reserve_and_do_not_ask_again_is_obeyed(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    spoken = await _talk(agent, fake, ["Buyrun.", "Fiyat ne kadar?", "Yer ayırtmayın, bir daha da sormayın.",
+                                       "Etkinlik ne zaman?"])
+    assert spoken[2] == "Anlaşıldı, yer ayırmıyorum. Sorunuz olursa buradayım."
+    assert not any("Yerinizi ayırmamı ister misiniz" in t for t in spoken[2:]), spoken
+    assert not active_orders(fake, "lead_014")
+
+
+# --- Ekip arkadaşının kör testinde bulunanlar ---------------------------------------------------------------
+
+async def test_customer_who_never_stops_writing_does_not_get_endless_replies(client: SandboxClient, fake: FakeSandbox, store: Store) -> None:
+    """Müşteri her mesaja yeni bir soruyla dönse de yazılı kanalda mesaj sayısı sınırlıdır; konu ekibe bağlanır."""
+    questions = ["Etkinlik ne zaman?", "Fiyat ne kadar?", "Konuşmacılar kim?", "Otopark var mı?", "İade var mı?",
+                 "Nerede olacak?", "Bilete neler dahil?", "Online katılsam olmaz mı?", "Düşünmem lazım."]
+
+    class Endless(Replay):
+        def _next(self) -> CustomerReply:
+            self.i += 1
+            return CustomerReply(silent=True) if self.i > 300 else CustomerReply(f"{questions[self.i % 9]} ({self.i}. kez)")
+
+    agent = Agent(client, store, Settings(mode="autopilot", db_path=":memory:"))
+    fake.set_customer("lead_014", Endless([]))
+    await agent.run_lead("lead_014")
+    await agent.run_until_idle(max_rounds=400)
+    written = [m["text"] for m in fake.messages.values() if m["lead_id"] == "lead_014" and m["direction"] == "outbound"]
+    assert len(written) <= 12, len(written)
+    assert "talebinizi ekibe iletiyorum" in written[-1]
+    assert any("yazmayı sürdürdü" in a["summary"] for a in activities(fake, "lead_014", "follow_up_task"))
+    assert_clean(store, fake)
+
+
+async def test_purchase_after_the_reply_limit_still_goes_through(client: SandboxClient, fake: FakeSandbox, store: Store) -> None:
+    """Sınır satışı engellemez: sınırdan sonra gelen net satın alma sözü işlenir ve sipariş açılır."""
+    class LateBuyer(Replay):
+        def first_voice_turn(self) -> str:
+            return "Buyrun."
+
+        def reply(self, agent_text: str, channel: str, view: CustomerView) -> CustomerReply:
+            self.i += 1
+            if self.i > 60:
+                return CustomerReply(silent=True)
+            if "ekibe iletiyorum" in agent_text and channel != "voice":  # ajan konuyu ekibe bağladı: müşteri şimdi alıyor
+                self.i = 60
+                return CustomerReply("Tamam, Founder Pass'i alıyorum, onaylıyorum.", approve=True)
+            return CustomerReply(f"Etkinlik ne zaman, fiyat neydi? ({self.i}. kez)")
+
+    agent = Agent(client, store, Settings(mode="autopilot", db_path=":memory:"))
+    fake.set_customer("lead_014", LateBuyer([]))
+    await agent.run_lead("lead_014")
+    await agent.run_until_idle(max_rounds=400)
+    assert len(active_orders(fake, "lead_014")) == 1
+    assert_clean(store, fake)
+
+
+async def test_who_are_you_at_pickup_gets_one_introduction(agent: Agent, fake: FakeSandbox, store: Store) -> None:
+    spoken = await _talk(agent, fake, ["Kimsiniz?"])
+    assert spoken[0].count("ben Köprü") + spoken[0].count("Ben Köprü") == 1, spoken[0]
+    assert "yapay zekâ asistanıyım" in spoken[0] and "insan değilim" in spoken[0]

@@ -194,6 +194,14 @@ def price(f: Facts, p: dict) -> str:
     q = f.quote
     final = f.final_price()
     code = q.get("campaign_code")
+    qty = int(q.get("quantity") or 1)
+    if qty > 1:
+        # Birden çok bilette tutarın TOPLAM olduğu açıkça söylenir (bilet başı tutar hesaplanmaz; sunucu vermez).
+        if code:
+            f.cite("campaign", code)
+            return f.t(f"{f.tier_name}, {qty} bilet için toplam {code} ile {final}; indirimsiz toplam {f.price(f.list_total())}.",
+                       f"{f.tier_name}, {qty} tickets: {final} in total with {code}; {f.price(f.list_total())} without the discount.")
+        return f.t(f"{f.tier_name}, {qty} bilet için toplam {final}.", f"{f.tier_name}, {qty} tickets: {final} in total.")
     if code:
         f.cite("campaign", code)
         return f.t(f"Fiyatı {code} ile {final}; liste fiyatı {f.price(f.list_total())}.",
@@ -264,8 +272,8 @@ def no_guarantee(f: Facts, p: dict) -> str:
     f.cite("event", "not_guaranteed")
     f.cite("faq", (f.kb.faq_for("guarantee") or {}).get("faq_id", ""))
     if p.get("again"):  # müşteri üsteliyor: yanıt değişmez ama aynı paragraf yinelenmez
-        return f.t("Garanti konusunda durum değişmiyor: bire bir yatırımcı görüşmesi garanti edilmiyor.",
-                   "On the guarantee nothing changes: a one-on-one investor meeting is not guaranteed.")
+        return f.t("Bu konuda durum değişmiyor: bire bir yatırımcı görüşmesi garanti edilmiyor.",
+                   "Nothing changes on this: a one-on-one investor meeting is not guaranteed.")
     text = f.t(
         "Açık söyleyeyim: bire bir yatırımcı görüşmesi ve yatırım garanti edilmiyor. "
         f"{f.tier_name} eşleştirme için başvuru hakkı veriyor; sonuç kontenjana ve organizatör onayına bağlı.",
@@ -367,12 +375,12 @@ def budget(f: Facts, p: dict) -> str:
         return ""
     if float(q["final_price_usd"]) <= float(b):
         return f.t("Bu fiyat belirttiğiniz bütçenin içinde kalıyor.", "This is within the budget you mentioned.")
-    text = f.t(f"Açık söyleyeyim: bu fiyat belirttiğiniz {f.price(b)} bütçenin üzerinde.",
-               f"To be upfront: this is above the {f.price(b)} budget you mentioned.")
+    text = f.t("Açık söyleyeyim: bu fiyat belirttiğiniz bütçenin üzerinde.",
+               "To be upfront: this is above the budget you mentioned.")
     alt = f.kb.tier(p.get("fallback"))
     if not alt:
-        return text + f.t(" Daha uygun fiyatlı bir bilet seçeneği yok; nasıl ilerlemek istersiniz?",
-                          " There is no cheaper ticket option; how would you like to proceed?")
+        return text + f.t(" Profilinize uygun daha düşük fiyatlı bir bilet yok; nasıl ilerlemek istersiniz?",
+                          " There is no lower-priced ticket that fits your profile; how would you like to proceed?")
     f.cite("ticket", alt["tier_id"])
     missing = [x for x in (f.kb.tier(f.ctx.tier_id) or {}).get("includes", []) if x not in alt.get("includes", [])]
     missing.sort(key=lambda x: "matchmaking" not in x.lower())  # müşterinin en çok önemsediği fark önce
@@ -482,9 +490,16 @@ def _answer(f: Facts, p: dict) -> str:
         f.cite("faq", (kb.faq_for("venue") or {}).get("faq_id", ""))
         return f.t("Etkinlik İstanbul'da planlanıyor; mekân henüz açıklanmadı.",
                    "The event is planned in Istanbul; the venue has not been announced yet.")
+    if topic == "dates" and not kb.dates_text("tr"):
+        return f.t("Etkinlik İstanbul'da; kesin tarih kayıtlarımda görünmüyor.",
+                   "The event is in Istanbul; I do not have the exact date in my records.")
     if topic == "dates":
         f.cite("event", "dates")
         return f.t(f"Etkinlik {kb.dates_text('tr')} tarihlerinde İstanbul'da.", f"The event is in Istanbul on {kb.dates_text('en')}.")
+    if topic == "who" and p.get("greeted"):
+        # Aynı mesajda az önce kendimizi tanıttık: kimlik yinelenmez, yalnızca insan olmadığımız eklenir.
+        return f.t("Bir insan değilim. İsterseniz sizi ekipten birine yönlendirebilirim.",
+                   "I am not a human. I can refer you to someone on the team if you prefer.")
     if topic == "who":
         return f.t(f"{_cap(_identity(f))}; bir insan değilim. İsterseniz sizi ekipten birine yönlendirebilirim.",
                    f"{_cap(_identity(f))}; I am not a human. I can refer you to someone on the team if you prefer.")
@@ -658,7 +673,13 @@ def ack(f: Facts, p: dict) -> str:
         label = SEGMENT_LABEL[f.lang].get(f.ctx.segment or "", "")
         return f.t(f"Not aldım, {label} olarak ilerliyorum.", f"Noted, I will proceed with you as a {label}.")
     if kind == "quantity":
-        return f.t(f"Not aldım: {f.ctx.quantity} bilet.", f"Noted: {f.ctx.quantity} tickets.")
+        n = f.ctx.quantity
+        return f.t(f"Not aldım: {n} bilet.", f"Noted: {n} ticket{'s' if n != 1 else ''}.")
+    if kind == "standby":
+        return f.t("Anlaşıldı. Sorunuz olursa buradayım.", "Understood. I am here if you have any questions.")
+    if kind == "no_hold":
+        return f.t("Anlaşıldı, yer ayırmıyorum. Sorunuz olursa buradayım.",
+                   "Understood, I will not reserve a seat. I am here if you have any questions.")
     if kind == "share_offer":
         return f.t("Size uygun bileti ve fiyatını paylaşmamı ister misiniz?",
                    "Would you like me to share the ticket that fits you and its price?")
@@ -767,10 +788,10 @@ def email_receipt(f: Facts) -> tuple[str, str]:
     kb, ctx = f.kb, f.ctx
     subject = f.t(f"{f.tier_name} sipariş özetiniz", f"Your {f.tier_name} order summary")
     body_tr = [f"Merhaba {ctx.first_name},", "", order_result(f, {}), "",
-               f"Etkinlik: {kb.event_name}, {kb.dates_text('tr')}, İstanbul.",
+               "Etkinlik: " + ", ".join(x for x in (kb.event_name, kb.dates_text('tr'), "İstanbul") if x) + ".",
                "Uçak, konaklama ve vize bilete dahil değil.", "", AGENT_NAME, f"{kb.event_name} yapay zekâ asistanı"]
     body_en = [f"Hello {ctx.first_name},", "", order_result(f, {}), "",
-               f"Event: {kb.event_name}, {kb.dates_text('en')}, Istanbul.",
+               "Event: " + ", ".join(x for x in (kb.event_name, kb.dates_text('en'), "Istanbul") if x) + ".",
                "Flights, accommodation and visa are not included in the ticket.", "", AGENT_NAME,
                f"AI assistant for {kb.event_name}"]
     f.cite("event", "dates")

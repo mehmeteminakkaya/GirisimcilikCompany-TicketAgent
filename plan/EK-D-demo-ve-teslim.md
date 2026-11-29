@@ -10,7 +10,7 @@ Organizatörün istediği altı madde [D] ve bizdeki karşılıkları:
 |---|---|---|---|
 | 1 | Çalışan ürün ve kısa canlı demo | Köprü ve D3'teki akış | 10 |
 | 2 | Kaynak kod veya erişilebilir uygulama | GitHub deposu, README ile kurulum | 9 |
-| 3 | Tek sayfalık teknik açıklama ve bilinen sınırlamalar | `docs/TEK-SAYFA.md`, `docs/SINIRLAMALAR.md` | 9 |
+| 3 | Tek sayfalık teknik açıklama ve bilinen sınırlamalar | `docs/TEK-SAYFA.md` (sınırlamalar aynı dosyada) | 9 |
 | 4 | Seçilen track için ölçülebilir kanıt | Deney tabloları, çökme ve hata enjeksiyon raporu, sürüm ve skor tablosu | 8 |
 | 5 | İncelenebilir lead durumu, olaylar ve sipariş sonuçları | Sitedeki CRM ve İletişim sayfaları, run raporu, iz kaydı | 7 |
 | 6 | Agent Testing Lab'de ölçümlü en az bir açık test çalışması | Faz 5'te ilk koşu, Faz 6'da tamamı | 5 |
