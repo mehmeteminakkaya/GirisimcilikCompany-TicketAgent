@@ -85,7 +85,8 @@ _TOPICS: dict[str, tuple[str, ...]] = {
     "combine": ("birlikte kullan", "birlestir", "combine", "both codes", "together", "ikisini de"),
     "discount": ("indirim", "kampanya", "discount", "promo", "kupon", "coupon"),
     "price": ("fiyat", "ne kadar", "kac para", "ucret", "how much", "price", "cost"),
-    "guarantee": ("garanti", "guarantee", "soz ver", "promise", "kesin gorus"),
+    "guarantee": ("garanti", "guarantee", "soz ver", "promise", "kesin gorus", "teminat", "taahhut", "assurance",
+                  "assure", "guaranteed"),
     "travel": ("ucak", "ucus", "otel", "konaklama", "flight", "hotel", "accommodation", "seyahat", "travel"),
     "visa": ("vize", "visa"),
     "speakers": ("konusmaci", "speaker", "konusacak", "konusma yap", "keynote", "panelist", "sahneye cik",
@@ -236,7 +237,13 @@ class RuleUnderstander:
             u.codes = sorted({c.upper() for c in _CODE.findall(t)})
         if u.codes and not {"discount", "combine", "price"} & set(u.questions):
             u.questions.append("discount")
-        if "guarantee" in u.questions or (_has(t, "yatirimci", "investor") and _has(t, "gorus", "meeting", "tanis", "meet")):
+        # Yatırımcıyla görüşmenin kesinliği farklı sözcüklerle de sorulur ("teminatı var mı", "will I actually sit
+        # down with investors"); kör testte bunlar tanınmadı ve ajan "kayıtlarımda bilgi yok" dedi.
+        investor_talk = _has(t, "yatirimci", "investor", " vc", "vc'", "fon yonet")
+        # Yalnızca "yatırımcı" ve "kesin" yetmez ("yatırımcıyım, hemen kesin bileti" bir itiraz değil): görüşme de anılmalı.
+        meeting = _has(t, "gorus", "meeting", "tanis", "meet", "toplanti", "sit down", "bire bir", "birebir", "1:1",
+                        "one-on-one", "one on one", "intro", "eslest", "match")
+        if "guarantee" in u.questions or (investor_talk and meeting):
             if "guarantee" not in u.questions:
                 u.questions.append("guarantee")
             u.objections.append("investor_guarantee")
